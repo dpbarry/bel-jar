@@ -10,7 +10,8 @@ import { getPlatformProxy } from 'wrangler';
 import { createHttpTransport } from '../js/persist/sync/http-transport.mjs';
 import { createSyncStore } from '../server/sync-store.mjs';
 import worker from '../server/worker.mjs';
-import { serverRules, quotaRules, shareRules, shareLimitRules } from './_sync-protocol-suite.mjs';
+import { createVerifierQueue } from '../server/verifier.mjs';
+import { serverRules, quotaRules, shareRules, shareLimitRules, memberRules, submitRules, publishRules } from './_sync-protocol-suite.mjs';
 import { isShareId } from '../js/persist/sync/protocol.mjs';
 import { makeDevice, sha256Now, projectState, addFile, fileId } from './_sync-env.mjs';
 import { startWorker, testConfig, ROOT as root } from './_worker-env.mjs';
@@ -63,6 +64,7 @@ const readOverHttp = async (id) => {
   return body;
 };
 await shareRules({ dean: transport('u_dean'), other: transport('u_other'), read: readOverHttp }, expect, isShareId);
+await submitRules({ dean: transport('u_dean'), other: transport('u_other') }, expect);
 {
   const t = transport('u_dean');
   const link = await t.share('s1', { version: 2 });
@@ -290,6 +292,61 @@ console.log(`  (the Worker logged ${served} sync requests)`);
     await proxy3.dispose();
     try { fs.rmSync(persist3, { recursive: true, force: true }); } catch (_) { /* a file may be held briefly */ }
   }
+}
+
+// ── collaborators, on D1 (docs/PERSIST.md §5.13) ─────────────────────────────
+// The reference server's member rules on a real local D1 and R2, with real
+// account rows for the handles; then the people limit, and the tables a
+// deletion leaves behind.
+{
+  const persist4 = fs.mkdtempSync(path.join(os.tmpdir(), 'beljar-members-'));
+  const proxy4 = await getPlatformProxy({ configPath: testConfig(persist4), persist: { path: persist4 } });
+  try {
+    const db = proxy4.env.DB;
+    for (const f of fs.readdirSync(path.join(root, 'server', 'migrations')).filter((x) => x.endsWith('.sql')).sort()) {
+      const sql = fs.readFileSync(path.join(root, 'server', 'migrations', f), 'utf8').split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+      for (const stmt of sql.split(';')) if (stmt.trim()) await db.prepare(stmt).run();
+    }
+    const user = (id, handle) => db.prepare('INSERT INTO users (id, handle, created_at) VALUES (?, ?, 1)').bind(id, handle).run();
+    await user('u_dean', 'Dean');
+    await user('u_other', 'other');
+    const store = createSyncStore({ db, texts: proxy4.env.TEXTS });
+    await memberRules({
+      dean: store.transport('u_dean'), other: store.transport('u_other'), newbie: store.transport('u_newbie'),
+      signUp: (id, handle) => user(id, handle),
+    }, expect, isShareId);
+    // Publishing, its verdicts posted through the verifier's own queue.
+    const queue = createVerifierQueue({ db, texts: proxy4.env.TEXTS });
+    await publishRules({
+      dean: store.transport('u_dean'), other: store.transport('u_other'),
+      postVerdict: async (id, v) => {
+        const job = await queue.claim();
+        if (!job || job.id !== id) throw new Error('the queue handed out ' + (job && job.id) + ', not ' + id);
+        const r = await queue.post(job.id, job.lease, v);
+        if (!r.ok) throw new Error('the verdict was not kept: ' + r.error);
+      },
+    }, expect);
+    const owner = await db.prepare("SELECT owner FROM projects WHERE id = 'm1'").first();
+    expect(owner && owner.owner === 'u_other', 'handed over, D1 records the new owner');
+    const left = await db.prepare("SELECT (SELECT COUNT(*) FROM members WHERE project = 'm1') + (SELECT COUNT(*) FROM invites WHERE project = 'm1') "
+      + "+ (SELECT COUNT(*) FROM join_links WHERE project = 'm1') AS n").first();
+    expect(left.n === 0, `deleting the project left no row about its people (${left.n})`);
+
+    const small = createSyncStore({ db, texts: proxy4.env.TEXTS, memberLimit: 3 });
+    const d = small.transport('u_dean');
+    await d.commit('q', { id: 'q1', base: 0, manifest: { v: 1, name: 'Q', createdAt: 1, files: [], folders: [], suites: {} } });
+    const asked = [await d.invite('q', 'other'), await d.invite('q', 'someone'), await d.invite('q', 'anyone')];
+    expect(asked[0].ok && asked[1].ok && asked[2].error === 'too-many', `the owner and two more, then too many (${JSON.stringify(asked)})`);
+    expect((await small.transport('u_late').join((await d.inviteLink('q')).id)).error === 'too-many', 'an invite link counts against the limit too');
+  } finally {
+    await proxy4.dispose();
+    try { fs.rmSync(persist4, { recursive: true, force: true }); } catch (_) { /* a file may be held briefly */ }
+  }
+}
+{
+  // The methods a device may call, over HTTP: the Worker answers every one the protocol lists.
+  const r = await post('members', { args: ['nothing'] }, { 'x-beljar-account': 'u_dean' });
+  expect(r.status === 200 && (await r.json()).result === null, 'the Worker answers the new methods (members of a project that is not there: null)');
 }
 
 // ── deployed without the local dev flag: nobody is anybody ───────────────────

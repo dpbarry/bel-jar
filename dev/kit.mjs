@@ -282,7 +282,7 @@ function headerOf(doc, signedIn) {
   const now = Date.now();
   const HOUR = 3600 * 1000;
   // A cloud that answers at once: the links it is given, and a link when one is made.
-  const cloud = (links, synced = true) => ({
+  const cloud = (links, synced = true, people = null) => ({
     getActiveProjectId: () => 'kit',
     projects: () => [{ id: 'kit', name: 'Calf work' }],
     getProjectName: () => 'Calf work',
@@ -290,8 +290,15 @@ function headerOf(doc, signedIn) {
     shareLinks: async () => links,
     makeShare: async (pid, version) => ({ ok: true, id: 'EwHUoT5YHnUZ4FppighmVA', version, createdAt: now, versionAt: now - 2 * HOUR }),
     revokeShare: async () => ({ ok: true }),
+    // People (docs/PERSIST.md §5.13): who is on it, as the server would answer.
+    projectPeople: async () => people,
+    invitePerson: async () => ({ ok: true }),
+    removePerson: async () => ({ ok: true }),
+    inviteLink: async () => ({ ok: true, id: 'Jq4mT8vRz2KwNcX7bY1aLp' }),
+    revokeInviteLink: async () => ({ ok: true }),
+    leaveProject: async () => ({ ok: true }),
   });
-  const signedIn = { user: () => ({ login: 'dean-b' }), available: () => true, signIn() {} };
+  const signedIn = { user: () => ({ login: 'dean-b', handle: 'dean-b' }), available: () => true, signIn() {} };
   const signedOut = { user: () => null, available: () => true, signIn() {} };
   const standIn = async (persist, account, draw) => {
     const was = [window.Persist, window.Account];
@@ -327,12 +334,82 @@ function headerOf(doc, signedIn) {
     { id: 'EwHUoT5YHnUZ4FppighmVA', version: 7, createdAt: now - HOUR, versionAt: now - 2 * HOUR },
   ]), signedIn);
   await shareCard('Signed out', cloud([]), signedOut);
+  const DAY = 24 * HOUR;
+  await shareCard('People, as the owner sees them: two on it, one invited, and the invite link', cloud([
+    { id: 'wXn8I_iEGU4FppighmVA2k', version: 0, createdAt: now, versionAt: 0 },
+  ], true, {
+    owner: 'dean-b',
+    link: 'Jq4mT8vRz2KwNcX7bY1aLp',
+    members: [{ handle: 'brigitte-p', since: now - 3 * DAY }, { handle: 'kai-l', since: now - DAY }],
+    invited: [{ handle: 'sam-osei', since: now - HOUR }],
+  }), signedIn);
+  await shareCard('People before anyone is invited: the field, and Copy invite link', cloud([], true, {
+    owner: 'dean-b', link: null, members: [], invited: [],
+  }), signedIn);
+  await shareCard('People, as a collaborator sees them: who is on it, and Leave', cloud([], true, {
+    owner: 'brigitte-p', link: null,
+    members: [{ handle: 'dean-b', since: now - 3 * DAY }, { handle: 'kai-l', since: now - DAY }],
+    invited: [],
+  }), signedIn);
   const frame = specimen(list, 'A link to one version, made from Version history', 'kit-frame--panel');
   await drawn(frame, () => standIn(cloud([]), signedIn, async () => {
     const into = el('div', 'history__shared kit-share-inline');
     frame.appendChild(into);
     await shareVersion('kit', 7, now - 2 * HOUR, into);
   }));
+}
+
+// ── publishing ──────────────────────────────────────────────────────────────
+{
+  const list = section('Publishing', 'The Publish window (js/ui/publish-window.mjs), opened as the app opens it over a stand-in cloud, in each state a listing has.');
+  const { openPublishWindow } = await import('../js/ui/publish-window.mjs');
+  const now = Date.now();
+  const HOUR = 3600 * 1000;
+  const words = { id: 'Lq4mT8vRz2KwNcX7bY1aLp', title: 'Strong normalization', summary: 'Tait’s method for the simply typed lambda calculus, with products.', tags: ['logical relations', 'normalization'], createdAt: now - 48 * HOUR, updatedAt: now - HOUR };
+  const sub = (version, state, level, reasons = []) => ({
+    version, state, level, label: level ? { checked: 'Checked', types: 'Types only', failed: 'Failed' }[level] : null, reasons, checkedAt: state === 'done' ? now - 2 * HOUR : null,
+  });
+  const NO_TOTALITY = [{ file: 'sn.bel', line: 41, theorem: 'reduce', words: 'reduce has no totality declaration, so Beluga does not check that it terminates.' }];
+  const FAILURE = [{ file: 'sn.bel', line: 18, theorem: null, words: 'Beluga refused it: Error: Ill-typed expression. Expected type [⊢ tm A] but found [⊢ tm B].' }];
+  const cloud = (listing, sharedBy = null) => ({
+    getActiveProjectId: () => 'kit',
+    projects: () => [{ id: 'kit', name: 'Strong normalization', sharedBy }],
+    getProjectName: () => 'Strong normalization',
+    projectStats: () => ({ files: 4, size: 18240, editedAt: now - HOUR }),
+    confirmSynced: async () => ({ ok: true }),
+    projectListing: async () => listing,
+    publishProject: async () => ({ ok: true, listing }),
+    unpublishProject: async () => ({ ok: true }),
+  });
+  const signedIn = { user: () => ({ login: 'dean-b', handle: 'dean-b' }), available: () => true, signIn() {} };
+  const signedOut = { user: () => null, available: () => true, signIn() {} };
+  const card = (label, persist, account) => {
+    const frame = specimen(list, label);
+    return drawn(frame, async () => {
+      const was = [window.Persist, window.Account];
+      window.Persist = persist;
+      window.Account = account;
+      try {
+        await openPublishWindow('kit', 'Strong normalization');
+        await settled();
+        const real = document.querySelector('body > dialog.publish-window-wrap[open]:not(.is-leaving)');
+        if (!real) throw new Error('the window did not open');
+        inFlow(frame, [real]);
+        real.querySelector('.jar-dialog__close').click();
+        for (let i = 0; i < 40 && real.isConnected; i += 1) await settled();
+      } finally {
+        [window.Persist, window.Account] = was;
+      }
+    });
+  };
+  const listed = (shown, latest) => Object.assign({}, words, { state: shown ? 'listed' : 'draft', shown, latest });
+  await card('Not published: the listing\'s words, and Publish', cloud(null), signedIn);
+  await card('A draft, waiting for the verifier', cloud(listed(null, sub(1, 'waiting', null))), signedIn);
+  await card('Not listed: the version failed, with its reasons', cloud(listed(null, sub(1, 'done', 'failed', FAILURE))), signedIn);
+  await card('Listed, Checked', cloud(listed(sub(2, 'done', 'checked'), sub(2, 'done', 'checked'))), signedIn);
+  await card('Listed, Types only, with why, and a newer version waiting', cloud(listed(sub(2, 'done', 'types', NO_TOTALITY), sub(3, 'waiting', null))), signedIn);
+  await card('As a collaborator sees it: how it stands, and that the owner publishes', cloud(listed(sub(2, 'done', 'checked'), sub(2, 'done', 'checked')), 'brigitte-p'), signedIn);
+  await card('Signed out', cloud(null), signedOut);
 }
 
 // ── home ────────────────────────────────────────────────────────────────────

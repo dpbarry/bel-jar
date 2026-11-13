@@ -2881,6 +2881,8 @@
         ...window.VersionHistory && window.VersionHistory.available() ? [{ label: "Version history", onSelect: () => window.VersionHistory.open() }] : [],
         // Wherever there is a server to keep links; signed out, the window says sign in.
         ...window.ShareWindow && window.ShareWindow.available() ? [{ label: "Share\u2026", onSelect: () => window.ShareWindow.open() }] : [],
+        // Publishing (docs/MARKETPLACE.md §3), beside it.
+        ...window.PublishWindow && window.PublishWindow.available() ? [{ label: "Publish\u2026", onSelect: () => window.PublishWindow.open() }] : [],
         {
           label: 'Download "' + (currentFile ? currentFile.name : "file") + '"',
           onSelect: downloadCurrentFile
@@ -4197,6 +4199,7 @@ ${doc.documentElement.outerHTML}`;
     { id: "project.history", title: "Version History", section: "File", scope: "global", palette: true },
     // A link anyone can read, and taking it back (js/ui/share-window.mjs): where a server keeps links.
     { id: "project.share", title: "Share Project\u2026", section: "File", scope: "global", palette: true },
+    { id: "project.publish", title: "Publish Project\u2026", section: "File", scope: "global", palette: true },
     { id: "tab.next", title: "Next Tab", section: "File", scope: "global", palette: true, keybindable: true, ex: ["bn"] },
     { id: "tab.prev", title: "Previous Tab", section: "File", scope: "global", palette: true, keybindable: true, ex: ["bp"] },
     { id: "tab.close", title: "Close Tab", section: "File", scope: "global", palette: true, keybindable: true },
@@ -5403,6 +5406,7 @@ ${doc.documentElement.outerHTML}`;
     const base = short() ? "/" : "index.html";
     if (opts && opts.open) return base + query([["open", opts.open]]);
     if (opts && opts.copy) return base + query([["copy", opts.copy]]);
+    if (opts && opts.join) return base + query([["join", opts.join]]);
     return base + (startsOnLast() ? "?home" : "");
   }
   function editUrl(pid) {
@@ -5413,6 +5417,15 @@ ${doc.documentElement.outerHTML}`;
   }
   function shareUrl(id, absolute) {
     const rel = short() ? "/s/" + encodeURIComponent(id) : "share.html" + query([["s", id]]);
+    if (!absolute) return rel;
+    try {
+      return new URL(rel, g4.location && g4.location.href ? g4.location.href : "https://beljar.deanbarry.com/").href;
+    } catch (_) {
+      return rel;
+    }
+  }
+  function joinUrl(id, absolute) {
+    const rel = short() ? "/j/" + encodeURIComponent(id) : "index.html" + query([["join", id]]);
     if (!absolute) return rel;
     try {
       return new URL(rel, g4.location && g4.location.href ? g4.location.href : "https://beljar.deanbarry.com/").href;
@@ -5479,6 +5492,11 @@ ${doc.documentElement.outerHTML}`;
     const id = param(loc, "copy");
     return id && SHARE_ID.test(id) ? id : null;
   }
+  function joinOf(loc) {
+    if (pageOf(loc) !== "home") return null;
+    const id = param(loc, "join");
+    return id && SHARE_ID.test(id) ? id : null;
+  }
   function pendingOf(loc) {
     return pageOf(loc) === "home" ? projectParam(loc, "open") : null;
   }
@@ -5514,12 +5532,14 @@ ${doc.documentElement.outerHTML}`;
     editUrl,
     privacyUrl,
     shareUrl,
+    joinUrl,
     signInUrl,
     pageOf,
     projectOf,
     pendingOf,
     shareOf,
     copyOf,
+    joinOf,
     go,
     settle,
     nameProject,
@@ -5648,6 +5668,7 @@ ${doc.documentElement.outerHTML}`;
       on("project.download", () => downloadProject(), () => (Persist.listFiles() || []).length > 0);
       on("project.history", () => window.VersionHistory.open(), () => !!window.VersionHistory && window.VersionHistory.available());
       on("project.share", () => window.ShareWindow.open(), () => !!window.ShareWindow && window.ShareWindow.available());
+      on("project.publish", () => window.PublishWindow.open(), () => !!window.PublishWindow && window.PublishWindow.available());
       on("tab.next", () => stepTab(1), () => openTabIds().length > 1);
       on("tab.prev", () => stepTab(-1), () => openTabIds().length > 1);
       on(
@@ -7098,8 +7119,10 @@ ${doc.documentElement.outerHTML}`;
       }));
     }
     function buildDeleteProjectSubmenu() {
-      const projects = Persist.listProjects();
-      if (projects.length <= 1) return null;
+      const all = Persist.listProjects();
+      if (all.length <= 1) return null;
+      const projects = all.filter((p) => !p.sharedBy);
+      if (!projects.length) return null;
       const activeId = Persist.getActiveProjectId();
       return projects.slice().sort((a, b) => String(a.name).localeCompare(String(b.name))).map((p) => ({
         label: p.name,

@@ -159,9 +159,13 @@ expect(findsByTyping('t') && findsByTyping('T') && findsByTyping('7') && findsBy
   const built = fs.readFileSync(path.join(ROOT, 'js', 'home.js'), 'utf8');
   const editor = fs.statSync(path.join(ROOT, 'js', 'editor-cm.bundle.js')).size + fs.statSync(path.join(ROOT, 'js', 'shell.js')).size;
   // Held at the size it ships with. 560 KB until the sign-in coachmark joined home (2026-10-08);
-  // 580 KB until Share… and Open in BelJar's copy joined it (2026-11-01, 590 KB then).
-  expect(built.length < 600 * 1024, `home's script is under 600 KB (${Math.round(built.length / 1024)} KB; the editor's is ${Math.round(editor / 1024)} KB)`);
-  expect(built.length < editor / 5, 'and under a fifth of the editor\'s');
+  // 580 KB until Share… and Open in BelJar's copy joined it (2026-11-01, 590 KB then);
+  // 600 KB until People on a project, the invite link and Leave joined it (2026-11-12, 611 KB then);
+  // 625 KB until Publish… and the circle that explains it joined it (2026-11-12, 629 KB then).
+  expect(built.length < 640 * 1024, `home's script is under 640 KB (${Math.round(built.length / 1024)} KB; the editor's is ${Math.round(editor / 1024)} KB)`);
+  // A fifth until Publish… joined home (20.1% then). The KB ceiling above is the tight guard;
+  // this one only says home never carries the editor.
+  expect(built.length < editor / 4, 'and under a quarter of the editor\'s');
   expect(!/new Worker\(|beluga_web|BelugaClient\.|importScripts\(/.test(built), 'it starts no worker and names no Beluga runtime');
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');

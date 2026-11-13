@@ -5,6 +5,8 @@
  *   editor   /edit?p=ID   edit.html      one project, named by its address
  *   privacy  /privacy     privacy.html   what BelJar keeps (a page to read)
  *   share    /s/ID        share.html     a project someone shared (share.html?s=ID on a static server)
+ *   join     /j/ID        → /?join=ID    an invite link: home joins the project and opens it
+ *                                       (index.html?join=ID on a static server)
  *
  * The deployed site answers the short forms (Cloudflare serves `edit.html` at
  * `/edit`). A plain static server (Live Server, the probes) has only the files,
@@ -75,6 +77,7 @@ export function homeUrl(opts) {
   const base = short() ? '/' : 'index.html';
   if (opts && opts.open) return base + query([['open', opts.open]]);
   if (opts && opts.copy) return base + query([['copy', opts.copy]]);
+  if (opts && opts.join) return base + query([['join', opts.join]]);
   return base + (startsOnLast() ? '?home' : '');
 }
 
@@ -94,6 +97,20 @@ export function privacyUrl() {
  */
 export function shareUrl(id, absolute) {
   const rel = short() ? '/s/' + encodeURIComponent(id) : 'share.html' + query([['s', id]]);
+  if (!absolute) return rel;
+  try {
+    return new URL(rel, g.location && g.location.href ? g.location.href : 'https://beljar.deanbarry.com/').href;
+  } catch (_) {
+    return rel;
+  }
+}
+
+/**
+ * An invite link (docs/PERSIST.md §5.13): following it signed in adds you to the
+ * project and opens it. `absolute`: the whole address, to copy and send.
+ */
+export function joinUrl(id, absolute) {
+  const rel = short() ? '/j/' + encodeURIComponent(id) : 'index.html' + query([['join', id]]);
   if (!absolute) return rel;
   try {
     return new URL(rel, g.location && g.location.href ? g.location.href : 'https://beljar.deanbarry.com/').href;
@@ -167,6 +184,13 @@ export function copyOf(loc) {
   return id && SHARE_ID.test(id) ? id : null;
 }
 
+/** The invite link home was asked to follow (`?join=ID`), or null. */
+export function joinOf(loc) {
+  if (pageOf(loc) !== 'home') return null;
+  const id = param(loc, 'join');
+  return id && SHARE_ID.test(id) ? id : null;
+}
+
 /** The project a home address is waiting to open (`?open=ID`), or null. */
 export function pendingOf(loc) {
   return pageOf(loc) === 'home' ? projectParam(loc, 'open') : null;
@@ -212,7 +236,7 @@ export function nameProject(pid) {
 }
 
 export const Routes = {
-  PROJECT_ID, SHARE_ID, ISSUES_URL, CONTACT_URL, homeUrl, editUrl, privacyUrl, shareUrl, signInUrl, pageOf, projectOf, pendingOf, shareOf, copyOf,
+  PROJECT_ID, SHARE_ID, ISSUES_URL, CONTACT_URL, homeUrl, editUrl, privacyUrl, shareUrl, joinUrl, signInUrl, pageOf, projectOf, pendingOf, shareOf, copyOf, joinOf,
   go, settle, nameProject, reportIssue,
 };
 

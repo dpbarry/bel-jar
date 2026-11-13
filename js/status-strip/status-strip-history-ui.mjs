@@ -8,8 +8,13 @@
  *
  * Everything it says comes from `status-strip-history.mjs`; this file is the
  * DOM and the keyboard, nothing else.
+ *
+ * Its head is the title and, where the project has versions in the cloud, the
+ * way to them: Version history, in the corner where a count of steps used to be
+ * (Dean, 2026-11-05). This session's steps and the project's versions are one
+ * look apart. Signed out there are no versions, and the title stands alone.
  */
-import { buildHistoryRows, historySummary } from './status-strip-history.mjs';
+import { buildHistoryRows } from './status-strip-history.mjs';
 import { anchorAbove } from './status-strip-popup.mjs';
 
 const global = globalThis;
@@ -38,6 +43,19 @@ function anchor() {
   anchorAbove(panelEl, '.jar-strip__seg--history', 'right');
 }
 
+/** The project has versions to show: signed in, on one of the account's projects. */
+function versionsAvailable() {
+  const V = global.VersionHistory;
+  return !!V && typeof V.available === 'function' && V.available();
+}
+
+/** From this session's steps to the project's versions: one window at a time. */
+function openVersions(e) {
+  e.preventDefault();
+  close();
+  global.VersionHistory?.open?.();
+}
+
 function ensurePanel() {
   if (panelEl && panelEl.isConnected) return panelEl;
   panelEl = document.createElement('div');
@@ -50,10 +68,14 @@ function ensurePanel() {
   const title = document.createElement('span');
   title.className = 'jar-hist__title';
   title.textContent = 'Edit history';
-  const count = document.createElement('span');
-  count.className = 'jar-hist__count';
+  const versions = document.createElement('button');
+  versions.type = 'button';
+  versions.className = 'jar-hist__versions';
+  versions.textContent = 'Version history';
+  versions.hidden = true;
+  versions.addEventListener('click', openVersions);
   head.appendChild(title);
-  head.appendChild(count);
+  head.appendChild(versions);
   panelEl.appendChild(head);
 
   listEl = document.createElement('div');
@@ -61,7 +83,7 @@ function ensurePanel() {
   listEl.setAttribute('role', 'listbox');
   panelEl.appendChild(listEl);
 
-  panelEl._count = count;
+  panelEl._versions = versions;
   document.body.appendChild(panelEl);
   return panelEl;
 }
@@ -141,7 +163,7 @@ function render() {
   const undo = H.getUndoStack ? H.getUndoStack() : [];
   const redo = H.getRedoStack ? H.getRedoStack() : [];
   rows = buildHistoryRows(undo, redo, { nameOf, now: Date.now() });
-  panel._count.textContent = historySummary(undo.length, redo.length);
+  panel._versions.hidden = !versionsAvailable();
 
   listEl.textContent = '';
   rows.forEach((row, i) => listEl.appendChild(rowEl(row, i)));
@@ -206,6 +228,8 @@ function onKeyDown(e) {
     return;
   }
   if (e.key === 'Enter' || e.key === ' ') {
+    // On the link, the key is the link's: it opens Version history.
+    if (panelEl && e.target === panelEl._versions) return;
     e.preventDefault();
     travelTo(active);
   }

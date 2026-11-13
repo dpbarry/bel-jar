@@ -1038,11 +1038,14 @@
       id: pid,
       name: cleanName(raw.name),
       createdAt: typeof raw.createdAt === "number" ? raw.createdAt : 0,
-      owner: typeof raw.owner === "string" && raw.owner ? raw.owner : null
+      owner: typeof raw.owner === "string" && raw.owner ? raw.owner : null,
+      sharedBy: typeof raw.sharedBy === "string" && raw.sharedBy ? raw.sharedBy : null
     };
   }
   function metaRecord(meta) {
-    return { name: meta.name, createdAt: meta.createdAt, owner: meta.owner };
+    const rec = { name: meta.name, createdAt: meta.createdAt, owner: meta.owner };
+    if (meta.sharedBy) rec.sharedBy = meta.sharedBy;
+    return rec;
   }
   function normalizeConflict(raw) {
     if (!raw || typeof raw !== "object" || typeof raw.theirs !== "string" || typeof raw.mine !== "string") return null;
@@ -1068,7 +1071,9 @@
         owner: t.owner,
         pending: typeof t.pending === "string" && t.pending ? t.pending : null,
         at: typeof t.at === "number" ? t.at : 0,
-        name: typeof t.name === "string" ? t.name : ""
+        name: typeof t.name === "string" ? t.name : "",
+        // Someone else's project, shared with the account: deleting it here is leaving it.
+        shared: t.shared === true
       };
     }
     return out;
@@ -1340,6 +1345,31 @@
       noteOwner();
       return true;
     }
+    function setSharedBy(pid, handle) {
+      const meta = normalizeMeta(pid, store2.get(metaKey(pid)));
+      const next = typeof handle === "string" && handle ? handle : null;
+      if (!meta || meta.sharedBy === next) return true;
+      meta.sharedBy = next;
+      return put(metaKey(pid), metaRecord(meta)).ok;
+    }
+    function copyProject(pid, opts2) {
+      const o = opts2 || {};
+      const meta = normalizeMeta(pid, store2.get(metaKey(pid)));
+      if (!meta) return null;
+      const tree = peekTree(pid);
+      const copy = newId("p", (id) => store2.keys(projectPrefix(id)).length > 0);
+      const project = {
+        name: o.name || meta.name,
+        createdAt: now(),
+        files: tree.files.map((f) => ({ id: f.id, path: f.name, text: getText(f.id, pid) })),
+        folders: tree.folders,
+        suites: tree.suites
+      };
+      if (applyProject(copy, project, { owner: o.owner || meta.owner })) return copy;
+      store2.removeAll(projectPrefix(copy));
+      store2.remove(metaKey(copy));
+      return null;
+    }
     function renameProject(pid, name) {
       const meta = normalizeMeta(pid, store2.get(metaKey(pid)));
       if (!meta) return false;
@@ -1370,7 +1400,8 @@
           owner,
           pending: synced.pending && typeof synced.pending.id === "string" ? synced.pending.id : null,
           at: now(),
-          name: list[idx].name
+          name: list[idx].name,
+          shared: !!list[idx].sharedBy
         };
         if (!writeTombstones(tombs).ok) return null;
       }
@@ -1536,7 +1567,8 @@
       const meta = {
         name: cleanName(next.name),
         createdAt: next.createdAt || (before ? before.createdAt : at),
-        owner: before ? before.owner : o.owner || null
+        owner: before ? before.owner : o.owner || null,
+        sharedBy: before ? before.sharedBy : o.sharedBy || null
       };
       if (!before || before.name !== meta.name || before.createdAt !== meta.createdAt) {
         if (!store2.applyRemote(metaKey(pid), metaRecord(meta), at).ok) return false;
@@ -1600,6 +1632,8 @@
       setActiveProject,
       createProject,
       renameProject,
+      setSharedBy,
+      copyProject,
       deleteProject,
       // tree
       peekTree,
@@ -3189,8 +3223,42 @@
 
   // js/persist/sync/protocol.mjs
   var MANIFEST_VERSION = 1;
+  var TRANSPORT_METHODS = Object.freeze([
+    "heads",
+    "head",
+    "blobs",
+    "missing",
+    "putBlobs",
+    "commit",
+    "remove",
+    "settings",
+    "commitSettings",
+    "versions",
+    "version",
+    "shares",
+    "share",
+    "unshare",
+    "members",
+    "invite",
+    "uninvite",
+    "leave",
+    "inviteLink",
+    "revokeInviteLink",
+    "join",
+    "handOver",
+    "submit",
+    "submissions",
+    "publish",
+    "unpublish",
+    "listing"
+  ]);
   var QUOTA = { projects: 1e3, textBytes: 1024 * 1024 * 1024 };
   var SHARE_BYTES = 8 * 1024 * 1024;
+  var LEASE_MS = 10 * 60 * 1e3;
+  var VERDICT_BYTES = 256 * 1024;
+  var VERDICT_LEVELS = Object.freeze(["failed", "types", "checked"]);
+  var LISTING = Object.freeze({ title: 80, summary: 280, tags: 5, tag: 24 });
+  var LISTED_LEVELS = Object.freeze(["types", "checked"]);
   function canonicalJson(value) {
     if (value === null || typeof value !== "object") return JSON.stringify(value);
     if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
@@ -3674,7 +3742,7 @@
     const out = [];
     for (const h of raw) {
       if (!h || typeof h.id !== "string" || !h.id || !Number.isInteger(h.version) || h.version < 1) continue;
-      out.push({ id: h.id, version: h.version, deleted: h.deleted === true });
+      out.push({ id: h.id, version: h.version, deleted: h.deleted === true, sharedBy: typeof h.owner === "string" && h.owner ? h.owner : null });
     }
     return out;
   }
@@ -3692,6 +3760,9 @@
     const applyProject = (pid, next, o) => own(() => work2.applyProject(pid, next, o));
     const forgetProject = (pid) => own(() => work2.forgetProject(pid));
     const dropTombstone = (pid) => own(() => work2.dropTombstone(pid));
+    const setSharedBy = (pid, handle) => own(() => work2.setSharedBy(pid, handle));
+    const copyProject = (pid, o) => own(() => work2.copyProject(pid, o));
+    const sharing = /* @__PURE__ */ new Map();
     const removeConflict = (fid, pid) => own(() => work2.removeConflict(fid, pid));
     function moved(pid, at) {
       trace({ kind: "moved", pid, at });
@@ -3937,7 +4008,7 @@
         folders: theirs.folders,
         suites: theirs.suites
       };
-      if (!applyProject(pid, project, { owner: account })) throw storageFailure("a downloaded project");
+      if (!applyProject(pid, project, { owner: account, sharedBy: sharing.get(pid) || null })) throw storageFailure("a downloaded project");
       writeRecord(pid, { version: head.version, manifest: theirs, pending: null });
       return { status: "downloaded" };
     }
@@ -4014,6 +4085,11 @@
       return true;
     }
     async function settleTombstone(pid, tomb, head) {
+      if (tomb.shared) {
+        if (head) await call("leave", pid);
+        dropTombstone(pid);
+        return { status: "left" };
+      }
       if (!head || head.deleted) {
         dropTombstone(pid);
         return { status: "deleted" };
@@ -4051,6 +4127,20 @@
         if (tomb && tomb.owner === account) return settleTombstone(pid, tomb, head);
         if (!head || head.deleted) return { status: "absent" };
         return download(pid, head);
+      }
+      if (!head && local.meta.sharedBy) {
+        const synced2 = rec && rec.version ? rec : null;
+        const changed = !synced2 || !sameManifest(local.manifest, synced2.manifest) || local.conflicted.size > 0;
+        if (!unchangedSince(pid, local)) return moved(pid, "leave");
+        if (changed) {
+          const copy = copyProject(pid, { owner: account });
+          if (!copy) throw storageFailure("a copy of a project you are no longer on");
+          notify({ kind: "project-copied", pid: copy, project: local.meta.name });
+        } else {
+          notify({ kind: "project-gone", pid, project: local.meta.name });
+        }
+        forgetProject(pid);
+        return { status: "gone" };
       }
       if (!head) {
         return await push(pid, local, rec, 0) ? { status: "pushed" } : null;
@@ -4092,6 +4182,12 @@
       const list = readList(await call("heads", { settings: true }));
       const heads = list.heads;
       const byId = new Map(heads.map((h) => [h.id, h]));
+      sharing.clear();
+      for (const h of heads) {
+        sharing.set(h.id, h.sharedBy);
+        const here = work2.getProject(h.id);
+        if (here && here.owner === account && (here.sharedBy || null) !== h.sharedBy) setSharedBy(h.id, h.sharedBy);
+      }
       const ids = /* @__PURE__ */ new Set();
       for (const p of work2.allProjects()) if (p.owner === account) ids.add(p.id);
       const tombs = work2.readTombstones();
@@ -4758,6 +4854,7 @@
     const base = short() ? "/" : "index.html";
     if (opts && opts.open) return base + query([["open", opts.open]]);
     if (opts && opts.copy) return base + query([["copy", opts.copy]]);
+    if (opts && opts.join) return base + query([["join", opts.join]]);
     return base + (startsOnLast() ? "?home" : "");
   }
   function editUrl(pid) {
@@ -4768,6 +4865,15 @@
   }
   function shareUrl(id, absolute) {
     const rel = short() ? "/s/" + encodeURIComponent(id) : "share.html" + query([["s", id]]);
+    if (!absolute) return rel;
+    try {
+      return new URL(rel, g.location && g.location.href ? g.location.href : "https://beljar.deanbarry.com/").href;
+    } catch (_) {
+      return rel;
+    }
+  }
+  function joinUrl(id, absolute) {
+    const rel = short() ? "/j/" + encodeURIComponent(id) : "index.html" + query([["join", id]]);
     if (!absolute) return rel;
     try {
       return new URL(rel, g.location && g.location.href ? g.location.href : "https://beljar.deanbarry.com/").href;
@@ -4834,6 +4940,11 @@
     const id = param(loc, "copy");
     return id && SHARE_ID.test(id) ? id : null;
   }
+  function joinOf(loc) {
+    if (pageOf(loc) !== "home") return null;
+    const id = param(loc, "join");
+    return id && SHARE_ID.test(id) ? id : null;
+  }
   function pendingOf(loc) {
     return pageOf(loc) === "home" ? projectParam(loc, "open") : null;
   }
@@ -4869,12 +4980,14 @@
     editUrl,
     privacyUrl,
     shareUrl,
+    joinUrl,
     signInUrl,
     pageOf,
     projectOf,
     pendingOf,
     shareOf,
     copyOf,
+    joinOf,
     go,
     settle,
     nameProject,
@@ -5085,6 +5198,13 @@
     },
     "project-kept": function(n) {
       return { kind: "info", title: "Kept " + n.project, body: "Another device deleted it, but it had changes here." };
+    },
+    // Someone else's project the account is no longer on (docs/PERSIST.md §5.13).
+    "project-gone": function(n) {
+      return { kind: "info", title: "Removed " + n.project, body: "You are no longer on it." };
+    },
+    "project-copied": function(n) {
+      return { kind: "info", title: "Kept your changes to " + n.project, body: "You are no longer on it, so they are in a copy of your own." };
     }
   };
   function announceSync(notice) {
@@ -5402,6 +5522,51 @@
     },
     revokeShare: function(pid, id) {
       return syncTransport ? syncTransport.unshare(pid, id) : Promise.resolve(null);
+    },
+    // People on a project (docs/PERSIST.md §5.13): the same, the server's, signed in only.
+    projectPeople: function(pid) {
+      return syncTransport ? syncTransport.members(pid) : Promise.resolve(null);
+    },
+    invitePerson: function(pid, handle) {
+      return syncTransport ? syncTransport.invite(pid, handle) : Promise.resolve(null);
+    },
+    removePerson: function(pid, handle) {
+      return syncTransport ? syncTransport.uninvite(pid, handle) : Promise.resolve(null);
+    },
+    inviteLink: function(pid) {
+      return syncTransport ? syncTransport.inviteLink(pid) : Promise.resolve(null);
+    },
+    revokeInviteLink: function(pid) {
+      return syncTransport ? syncTransport.revokeInviteLink(pid) : Promise.resolve(null);
+    },
+    // Publishing (docs/MARKETPLACE.md §3): the server's, signed in only.
+    projectListing: function(pid) {
+      return syncTransport ? syncTransport.listing(pid) : Promise.resolve(null);
+    },
+    publishProject: function(pid, words) {
+      return syncTransport ? syncTransport.publish(pid, words) : Promise.resolve(null);
+    },
+    unpublishProject: function(pid) {
+      return syncTransport ? syncTransport.unpublish(pid) : Promise.resolve(null);
+    },
+    handOver: function(pid, handle) {
+      return syncTransport ? syncTransport.handOver(pid, handle) : Promise.resolve(null);
+    },
+    /** Follow an invite link: { ok, pid } once the account is on it; sync brings the project down. */
+    joinProject: function(id) {
+      return syncTransport ? syncTransport.join(id) : Promise.resolve(null);
+    },
+    /**
+     * Leave someone else's project: off the server's list now, and out of this
+     * browser (its tombstone says it was shared, so the next round settles it as
+     * leaving, never as a deletion).
+     */
+    leaveProject: function(pid) {
+      if (!syncTransport) return Promise.resolve(null);
+      return syncTransport.leave(pid).then(function(r) {
+        work.removeProject(pid);
+        return r;
+      });
     },
     useCloud: function(pid) {
       return syncEngine ? syncEngine.useCloud(pid) : Promise.resolve(false);

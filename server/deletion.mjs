@@ -37,6 +37,15 @@ export const GRACE_MS = 60 * 60 * 1000;
  * first: they are found through their projects.
  */
 export const ACCOUNT_ROWS = [
+  // The people on the account's projects (docs/PERSIST.md §5.13), and the account on others'.
+  ['members', 'project IN (SELECT id FROM projects WHERE owner = ?)'],
+  ['members', 'account = ?'],
+  ['invites', 'project IN (SELECT id FROM projects WHERE owner = ?)'],
+  ['invites', 'handle = (SELECT lower(handle) FROM users WHERE id = ?)'],
+  ['join_links', 'project IN (SELECT id FROM projects WHERE owner = ?)'],
+  // Versions sent to be checked (docs/MARKETPLACE.md §2).
+  ['submissions', 'project IN (SELECT id FROM projects WHERE owner = ?)'],
+  ['listings', 'project IN (SELECT id FROM projects WHERE owner = ?)'],
   ['versions', 'project IN (SELECT id FROM projects WHERE owner = ?)'],
   ['projects', 'owner = ?'],
   ['texts', 'account = ?'],

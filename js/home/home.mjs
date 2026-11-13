@@ -240,6 +240,61 @@ async function copyShared(id) {
   Routes.go(Routes.editUrl(pid), { replace: true });
 }
 
+/** The sign-in box an invite link shows to someone signed out (its own id: not the once-ever box). */
+export const JOIN_HINT = 'join';
+export const JOIN_HINT_TEXT = 'Sign in with GitHub to join the project you were invited to.';
+
+/** What home says when an invite link could not add you. */
+export function joinProblem(why) {
+  if (why === 'not-found') return 'That invite link no longer works.';
+  if (why === 'too-many') return 'That project already has the most people it can.';
+  return 'Couldn’t join the project. Try the link again.';
+}
+
+/**
+ * An invite link (`?join=ID`, docs/PERSIST.md §5.13). Signed in: you are added,
+ * and home waits for the project to arrive and opens it, as it does for
+ * `?open=`. Signed out: the sign-in box says what signing in is for, and
+ * signing in comes back to this address, so the link is followed then.
+ */
+async function joinShared(id) {
+  const A = g.Account;
+  if (!accountKnown) {
+    await new Promise((resolve) => {
+      g.addEventListener('beljar:account', resolve, { once: true });
+      setTimeout(resolve, ACCOUNT_WAIT_MS);
+    });
+  }
+  if (!A || !A.user || !A.user()) {
+    const anchor = document.getElementById('btn-account');
+    if (g.Hint && g.Hint.show && anchor) {
+      g.Hint.show({ id: JOIN_HINT, anchor, text: JOIN_HINT_TEXT, side: 'below', align: 'end', wait: false, onClick: () => anchor.click() });
+    }
+    return;
+  }
+  const P = g.Persist;
+  say('Joining the project…');
+  let r = null;
+  try {
+    r = await P.joinProject(id);
+  } catch (_) {
+    r = null;
+  }
+  if (!r || !r.ok) {
+    Routes.settle(Routes.homeUrl());
+    toast(joinProblem(r && r.error), 'warn');
+    return;
+  }
+  // Here already (yours, or on it before): open it. Otherwise wait for the round that brings it.
+  if (P.projects().some((p) => p.id === r.pid)) {
+    Routes.go(Routes.editUrl(r.pid), { replace: true });
+    return;
+  }
+  Routes.settle(Routes.homeUrl({ open: r.pid }));
+  pending = { pid: r.pid, since: Date.now(), gaveUp: false, asked: false, roundDone: false };
+  render();
+}
+
 function pickFolder() {
   if (!folderInput) {
     folderInput = document.createElement('input');
@@ -312,15 +367,48 @@ async function deleteProject(p) {
   });
 }
 
+/**
+ * Leave a project someone shared with you (docs/PERSIST.md §5.13): it goes from
+ * your list and this browser; the project and what you wrote in it stay.
+ */
+async function leaveProject(p) {
+  const yes = await g.ConfirmDialog.confirm({
+    subject: p.name,
+    message: 'Leave this project? It is @' + p.sharedBy + '’s, and stays theirs with everything you wrote in it.',
+    confirmLabel: 'Leave',
+    ariaLabel: 'Leave project',
+  });
+  if (!yes) {
+    afterDialog(() => focusRow(p.id));
+    return;
+  }
+  try {
+    await g.Persist.leaveProject(p.id);
+  } catch (_) {
+    toast('Couldn’t leave the project. Try again when you are online.', 'warn');
+    return;
+  }
+  render();
+  afterDialog(() => {
+    const left = rowLinks();
+    if (left.length) left[0].focus();
+    else focusFirstAction();
+  });
+}
+
 function rowMenu(p) {
   return [
     { label: 'Open', onSelect: () => Routes.go(Routes.editUrl(p.id)) },
     { label: 'Rename…', onSelect: () => renameProject(p) },
     { label: 'Download', onSelect: () => downloadProject(p) },
-    // A link anyone can read (js/ui/share-window.mjs), wherever a server keeps links.
+    // Links and people (js/ui/share-window.mjs), wherever a server keeps them.
     ...(g.ShareWindow && g.ShareWindow.available() ? [{ label: 'Share…', onSelect: () => g.ShareWindow.open(p.id, p.name) }] : []),
+    ...(g.PublishWindow && g.PublishWindow.available() ? [{ label: 'Publish…', onSelect: () => g.PublishWindow.open(p.id, p.name) }] : []),
     { type: 'separator' },
-    { label: 'Delete…', onSelect: () => deleteProject(p) },
+    // Someone else's project is left, never deleted: only its owner deletes it.
+    p.sharedBy
+      ? { label: 'Leave…', onSelect: () => leaveProject(p) }
+      : { label: 'Delete…', onSelect: () => deleteProject(p) },
   ];
 }
 
@@ -381,8 +469,9 @@ function focusFirstAction() {
 
 /**
  * A project, as home shows it: its name and when it was last touched, a
- * marker only when files wait to be reviewed, and its menu (Open, Rename,
- * Download, Delete), which takes the date's place when the row is pointed at.
+ * marker only when files wait to be reviewed, whose it is when it is someone
+ * else's, and its menu (Open, Rename, Download, Share, Delete or Leave), which
+ * takes the date's place when the row is pointed at.
  */
 function rowNode(p, stats, review) {
   const li = el('li', 'home-row');
@@ -390,6 +479,8 @@ function rowNode(p, stats, review) {
   const a = el('a', 'home-row__open');
   a.href = Routes.editUrl(p.id);
   a.appendChild(el('span', 'home-row__name', p.name));
+  // Someone else's project, shared with you: whose, in words, quieter than the name.
+  if (p.sharedBy) a.appendChild(el('span', 'home-row__by', 'Shared by @' + p.sharedBy));
   if (review) a.appendChild(el('span', 'home-row__mark', reviewWord(review)));
   a.appendChild(el('span', 'home-row__when', whenEdited(stats.editedAt)));
   li.appendChild(a);
@@ -754,6 +845,8 @@ function mount() {
 
   const copying = Routes.copyOf(g.location);
   if (copying) copyShared(copying);
+  const joining = Routes.joinOf(g.location);
+  if (joining) joinShared(joining);
 
   const wanted = Routes.pendingOf(g.location);
   if (wanted) pending = { pid: wanted, since: Date.now(), gaveUp: false, asked: false, roundDone: false };

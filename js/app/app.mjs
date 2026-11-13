@@ -1100,9 +1100,12 @@ function buildSwitchProjectSubmenu() {
 }
 
 // "Delete project" submenu: pick any project to delete (not necessarily active).
+// Someone else's project, shared with you, is left (Share…, home), never deleted.
 function buildDeleteProjectSubmenu() {
-  const projects = Persist.listProjects();
-  if (projects.length <= 1) return null;
+  const all = Persist.listProjects();
+  if (all.length <= 1) return null;
+  const projects = all.filter((p) => !p.sharedBy);
+  if (!projects.length) return null;
   const activeId = Persist.getActiveProjectId();
   return projects
     .slice()

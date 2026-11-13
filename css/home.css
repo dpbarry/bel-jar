@@ -316,6 +316,17 @@
   cursor: default;
 }
 
+/* Someone else's project shared with you: whose, quieter than the name and never cut before it. */
+.home-row__by {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-high);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Only when something needs the person: files changed in two places. */
 .home-row__mark {
   flex: 0 0 auto;

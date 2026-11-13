@@ -457,7 +457,12 @@ try {
     return {
       rows: document.querySelectorAll('.jar-hist__row').length,
       nowRows: document.querySelectorAll('.jar-hist__now').length,
-      caption: document.querySelector('.jar-hist__count')?.textContent || '',
+      // Signed out (the probe is): the title alone, no count and no Version history.
+      caption: document.querySelector('.jar-hist__head')?.innerText.trim() || '',
+      versions: (() => {
+        const v = document.querySelector('.jar-hist__versions');
+        return v ? (v.hidden ? 'hidden' : 'shown') : 'none';
+      })(),
       tray: ['undo', 'redo'].map((k) => document.querySelector('.jar-strip__seg--' + k)?.getAttribute('data-tooltip') || ''),
       // Shares the strip's top border as its bottom edge, right-aligned to the
       // widget it belongs to.
@@ -484,7 +489,9 @@ try {
     'and the newest row shows the text just typed', JSON.stringify(panel.topPreview));
   check(panel.tray.every((t) => /\(.+\)/.test(t)),
     'the undo and redo buttons name real chords in their tooltips', JSON.stringify(panel.tray));
-  check(/^\d+ steps?$/.test(panel.caption), 'the count is a size, not an instruction', panel.caption);
+  check(panel.caption === 'Edit history' && panel.versions === 'hidden',
+    'signed out, the head is its title alone: no count, and no Version history (the versions are the cloud\'s)',
+    `${panel.caption} / ${panel.versions}`);
   check((await widget()).expanded === 'true', 'the widget reports itself expanded');
 
   // ⛔ `bindTooltips()` sweeps `[data-tooltip]` once at boot and is not

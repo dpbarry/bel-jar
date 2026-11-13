@@ -1135,10 +1135,34 @@ button.jar-strip__seg {
   color: var(--ui-fg-strong);
 }
 
-.jar-hist__count {
-  font-size: 0.64rem;
-  color: var(--ui-fg-faint);
+/* The way to the project's versions, in the corner of the caption. It opens
+   something, so it carries the accent, as Settings' head action does; a link's
+   size and no box, so the caption stays a caption. */
+.jar-hist__versions {
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  font-family: var(--sans);
+  font-size: 0.68rem;
+  font-weight: 500;
+  line-height: inherit;
+  color: var(--accent-high);
   white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .jar-hist__versions:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+}
+
+.jar-hist__versions:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .jar-hist__list {

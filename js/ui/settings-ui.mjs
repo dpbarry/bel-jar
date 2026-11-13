@@ -1,5 +1,7 @@
 'use strict';
 
+import { INFO_SVG, attachInfoPopover } from './info-popover.mjs';
+
 const global = globalThis;
   var settingsDialogEl = null;
   var keybindingsApi = null;
@@ -969,8 +971,7 @@ const global = globalThis;
 
   var BACKSLASH = String.fromCharCode(92);
 
-  var SETTING_INFO_SVG =
-    '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.25"/><path fill="currentColor" d="M8 7.1a.75.75 0 0 1 .75.75v3.3a.75.75 0 1 1-1.5 0v-3.3A.75.75 0 0 1 8 7.1Zm0-2.35a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8Z"/></svg>';
+  var SETTING_INFO_SVG = INFO_SVG;
 
   /**
    * What Emacs mode actually is on THIS machine. Chromium reserves Command on
@@ -1082,103 +1083,8 @@ const global = globalThis;
     },
   };
 
-  function attachSettingInfoTooltip(btn, spec) {
-    if (!btn || !spec) return;
-    // Read when the popover opens, so a derived line reflects what is true then.
-    var readParagraphs = function () {
-      var p = spec.paragraphs;
-      return (typeof p === 'function' ? p() : p) || [];
-    };
-    var aria = spec.aria || 'More information';
-    btn.setAttribute('aria-label', aria);
-    // Its own element inside the dialog, not #tooltip-root: it stays open while
-    // the pointer moves onto it, which the tooltip (pointer-events: none) never does.
-    var pop = null;
-    var hideTimer = null;
-
-    function hostEl() {
-      return btn.closest('dialog') || btn.closest('.jar-dialog__card') || document.body;
-    }
-
-    function ensurePop() {
-      if (pop) return pop;
-      pop = document.createElement('div');
-      pop.className = 'jar-setting-info-popover';
-      pop.setAttribute('role', 'tooltip');
-      pop.hidden = true;
-      // A paragraph is either a plain string or `{ head, body }`. Six plain
-      // paragraphs read as a wall; the same six under short heads read as a
-      // reference you can scan for the one you came for.
-      var paragraphs = readParagraphs();
-      for (var i = 0; i < paragraphs.length; i++) {
-        var item = paragraphs[i];
-        if (item && item.head) {
-          var h = document.createElement('p');
-          h.className = 'jar-setting-info-head';
-          h.textContent = item.head;
-          pop.appendChild(h);
-        }
-        var p = document.createElement('p');
-        p.className = 'jar-setting-info-tip';
-        p.textContent = item && item.body != null ? item.body : item;
-        pop.appendChild(p);
-      }
-      hostEl().appendChild(pop);
-      pop.addEventListener('mouseenter', function () { clearTimeout(hideTimer); });
-      pop.addEventListener('mouseleave', scheduleHide);
-      return pop;
-    }
-
-    function positionPop() {
-      var el = ensurePop();
-      el.hidden = false;
-      el.classList.remove('is-visible', 'tooltip-spout-left', 'tooltip-spout-right');
-      el.style.visibility = 'hidden';
-      el.style.left = '0';
-      el.style.top = '0';
-      var br = btn.getBoundingClientRect();
-      var gap = 6;
-      var pw = el.offsetWidth;
-      var ph = el.offsetHeight;
-      var left = br.right + gap;
-      var top = br.top + (br.height - ph) / 2;
-      var flipped = false;
-      if (left + pw > window.innerWidth - 12) {
-        left = br.left - gap - pw;
-        flipped = true;
-      }
-      if (top + ph > window.innerHeight - 12) top = window.innerHeight - 12 - ph;
-      if (top < 12) top = 12;
-      el.style.position = 'fixed';
-      el.style.left = left + 'px';
-      el.style.top = top + 'px';
-      el.classList.add(flipped ? 'tooltip-spout-right' : 'tooltip-spout-left');
-      var anchorY = br.top + br.height / 2 - top;
-      anchorY = Math.max(10, Math.min(ph - 10, anchorY));
-      el.style.setProperty('--tooltip-arrow-y', anchorY + 'px');
-      el.style.visibility = '';
-      requestAnimationFrame(function () { el.classList.add('is-visible'); });
-    }
-
-    function show() {
-      clearTimeout(hideTimer);
-      positionPop();
-    }
-
-    function scheduleHide() {
-      clearTimeout(hideTimer);
-      hideTimer = setTimeout(function () {
-        if (!pop) return;
-        pop.classList.remove('is-visible');
-        pop.hidden = true;
-      }, 120);
-    }
-
-    btn.addEventListener('mouseenter', show);
-    btn.addEventListener('mouseleave', scheduleHide);
-    btn.addEventListener('focusin', show);
-    btn.addEventListener('focusout', scheduleHide);
-  }
+  // The circle and its popover are one component, shared with the Publish window.
+  var attachSettingInfoTooltip = attachInfoPopover;
 
   function ensureSettingsDialog() {
     if (settingsDialogEl) return settingsDialogEl;

@@ -46,6 +46,35 @@
  *        One link per kind: asking again answers the one there is, so a retry never makes two.
  *        error: 'not-found' (not in the cloud, or another account's), 'deleted', 'no-version', 'too-many'
  *   unshare(pid, id)               { ok: true }  the link is gone (or never was); another account's stays
+ * Collaborators (docs/PERSIST.md §5.13): a member reads and writes a project as
+ * its owner does, its texts in the OWNER's pool; only the owner manages people.
+ * `heads()` lists the projects an account is on too, each with `owner` (the
+ * owner's handle); a pending invitation to the account's handle becomes a
+ * membership as heads are asked.
+ *   members(pid)                   { owner, link, members: [{ handle, since }], invited: [{ handle, since }] } | null
+ *        `link`: the invite link's id, to the owner only (null otherwise, or none made)
+ *   invite(pid, handle)            { ok: true } | { ok: false, error }   the owner's only
+ *        error: 'not-found', 'forbidden' (not the owner), 'too-many' (MEMBER_LIMIT), 'self', 'bad-handle'
+ *        A handle never seen waits as an invitation; asking twice answers the one there is.
+ *   uninvite(pid, handle)          { ok: true }  the owner removing someone or an invitation
+ *   leave(pid)                     { ok: true }  a member removing themselves
+ *   inviteLink(pid)                { ok: true, id } | { ok: false, error }  the owner's; one per project
+ *   revokeInviteLink(pid)          { ok: true }
+ *   join(id)                       { ok: true, pid } | { ok: false, error: 'not-found' | 'too-many' }
+ *        Joining a project you own or are on answers its id.
+ * Submissions (docs/MARKETPLACE.md §2): one version of a project sent to be
+ * checked, by anyone on it; the verifier (server/verifier.mjs) posts the verdict.
+ *   submit(pid, { version })       { ok: true, id, version, state } | { ok: false, error }
+ *        version 0: the head as it is now. One per project and version: asking
+ *        again answers the one there is. error: 'not-found', 'deleted', 'no-version'
+ *   submissions(pid)               [{ id, version, state, createdAt, checkedAt, level, label, reasons }]
+ *        newest first; `level` and the rest once `state` is 'done', null before.
+ * Publishing (docs/MARKETPLACE.md §3): the owner publishes, and anyone on it sees how it stands.
+ *   publish(pid, { title, summary, tags })   { ok: true, listing } | { ok: false, error }
+ *        Keeps the words and sends the head, as it is now, to be checked (`submit`).
+ *        error: 'not-found', 'forbidden' (not the owner), 'deleted', 'bad-title', 'bad-summary', 'bad-tags'
+ *   unpublish(pid)                 { ok: true }  the listing is gone (the owner's only)
+ *   listing(pid)                   listingView (below) | null
  * Another account's project answers [] and null, as if it did not exist.
  * A transport that cannot reach the server throws; that is never an answer.
  *
@@ -56,6 +85,16 @@
  */
 
 export const MANIFEST_VERSION = 1;
+
+/**
+ * Every method a transport has, in one list: the Worker answers these and no
+ * other, and the HTTP transport speaks these. Two copies of it is how one side
+ * learns a method the other never heard of.
+ */
+export const TRANSPORT_METHODS = Object.freeze(['heads', 'head', 'blobs', 'missing', 'putBlobs', 'commit', 'remove',
+  'settings', 'commitSettings', 'versions', 'version', 'shares', 'share', 'unshare',
+  'members', 'invite', 'uninvite', 'leave', 'inviteLink', 'revokeInviteLink', 'join', 'handOver',
+  'submit', 'submissions', 'publish', 'unpublish', 'listing']);
 
 /**
  * What one account may hold (plan v6 c10): projects that are not deleted, and
@@ -78,6 +117,118 @@ export const VERSIONS_MAX = 200;
 export const SHARE_ID = /^[A-Za-z0-9_-]{22}$/;
 export const SHARE_LIMIT = 50;
 export const SHARE_BYTES = 8 * 1024 * 1024;
+
+/**
+ * The verifier's queue (docs/MARKETPLACE.md §2): how long a claim holds a
+ * submission before another claim may take it, how many claims may run out
+ * before it is Failed, and how large a verdict may be.
+ */
+export const LEASE_MS = 10 * 60 * 1000;
+export const MAX_ATTEMPTS = 3;
+export const VERDICT_BYTES = 256 * 1024;
+export const VERDICT_LEVELS = Object.freeze(['failed', 'types', 'checked']);
+
+/** The verdict a verifier ran out of attempts on. */
+export function stoppedVerdict(now) {
+  return {
+    level: 'failed', label: 'Failed', runtime: null, at: now, log: '',
+    reasons: [{ file: null, line: null, theorem: null, words: 'The verifier stopped three times while checking it.' }],
+  };
+}
+
+/**
+ * A verdict as a verifier posts it, checked for shape and size: the verdict to
+ * keep, or null. (js/verify/verdict.mjs makes them; nothing else is taken.)
+ */
+export function checkVerdict(v) {
+  if (!v || typeof v !== 'object' || !VERDICT_LEVELS.includes(v.level) || typeof v.label !== 'string') return null;
+  if (!Array.isArray(v.reasons) || v.reasons.length > 2000) return null;
+  const reasons = [];
+  for (const r of v.reasons) {
+    if (!r || typeof r.words !== 'string') return null;
+    reasons.push({
+      file: typeof r.file === 'string' ? r.file : null,
+      line: Number.isInteger(r.line) ? r.line : null,
+      theorem: typeof r.theorem === 'string' ? r.theorem : null,
+      words: r.words,
+    });
+  }
+  const out = {
+    level: v.level,
+    label: v.label,
+    reasons,
+    runtime: v.runtime && typeof v.runtime === 'object' ? v.runtime : null,
+    at: typeof v.at === 'number' ? v.at : 0,
+    log: typeof v.log === 'string' ? v.log : '',
+  };
+  return new TextEncoder().encode(JSON.stringify(out)).length <= VERDICT_BYTES ? out : null;
+}
+
+/** A submission as `submissions` lists it, from what a server keeps. */
+export function submissionView({ id, version, state, createdAt, checkedAt, verdict }) {
+  const v = verdict || null;
+  return {
+    id, version, state, createdAt, checkedAt: checkedAt || null,
+    level: v ? v.level : null, label: v ? v.label : null, reasons: v ? v.reasons : null,
+  };
+}
+
+/** What a listing may say (docs/MARKETPLACE.md §3). */
+export const LISTING = Object.freeze({ title: 80, summary: 280, tags: 5, tag: 24 });
+/** The levels a version is listed at: verification is the gate. */
+export const LISTED_LEVELS = Object.freeze(['types', 'checked']);
+
+/**
+ * A listing's words as the owner typed them: { title, summary, tags } or
+ * { error }. Spaces folded; tags without case, each said once, in the order typed.
+ */
+export function normalizeListing(o) {
+  const fold = (x) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim();
+  const title = fold(o && o.title);
+  if (!title || title.length > LISTING.title) return { error: 'bad-title' };
+  const summary = fold(o && o.summary);
+  if (summary.length > LISTING.summary) return { error: 'bad-summary' };
+  const raw = o && Array.isArray(o.tags) ? o.tags : [];
+  const tags = [];
+  for (const t of raw) {
+    const tag = fold(t).toLowerCase();
+    if (!tag) continue;
+    if (tag.length > LISTING.tag) return { error: 'bad-tags' };
+    if (!tags.includes(tag)) tags.push(tag);
+  }
+  if (tags.length > LISTING.tags) return { error: 'bad-tags' };
+  return { title, summary, tags };
+}
+
+/**
+ * How a listing stands, from its row and the project's submissions (newest
+ * first, as `submissions` lists them): `shown` is the newest version with a
+ * verdict that lists it, `latest` the newest version sent; 'listed' once there
+ * is a `shown`, a 'draft' before.
+ */
+export function listingView(row, subs) {
+  const shown = subs.find((x) => x.state === 'done' && LISTED_LEVELS.includes(x.level)) || null;
+  const latest = subs[0] || null;
+  const brief = (x) => x && { version: x.version, state: x.state, level: x.level, label: x.label, reasons: x.reasons, checkedAt: x.checkedAt };
+  return {
+    id: row.id, title: row.title, summary: row.summary, tags: row.tags,
+    createdAt: row.createdAt, updatedAt: row.updatedAt,
+    state: shown ? 'listed' : 'draft', shown: brief(shown), latest: brief(latest),
+  };
+}
+
+/** People on one project, the owner included (docs/PERSIST.md §5.13): a bug cannot invite a school. */
+export const MEMBER_LIMIT = 10;
+
+/**
+ * A GitHub handle as the server keeps it, or null: GitHub's rule (letters,
+ * digits, single hyphens, at most 39), an `@` before it allowed, compared
+ * without case (GitHub's handles are case-insensitive).
+ */
+export function normalizeHandle(handle) {
+  const h = String(handle == null ? '' : handle).trim().replace(/^@/, '');
+  return /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(h) ? h.toLowerCase() : null;
+}
 
 export function isShareId(id) {
   return typeof id === 'string' && SHARE_ID.test(id);

@@ -295,6 +295,13 @@ var SYNC_NOTICES = {
   'project-kept': function (n) {
     return { kind: 'info', title: 'Kept ' + n.project, body: 'Another device deleted it, but it had changes here.' };
   },
+  // Someone else's project the account is no longer on (docs/PERSIST.md §5.13).
+  'project-gone': function (n) {
+    return { kind: 'info', title: 'Removed ' + n.project, body: 'You are no longer on it.' };
+  },
+  'project-copied': function (n) {
+    return { kind: 'info', title: 'Kept your changes to ' + n.project, body: 'You are no longer on it, so they are in a copy of your own.' };
+  },
 };
 
 function announceSync(notice) {
@@ -649,6 +656,31 @@ export const Persist = {
   shareLinks: function (pid) { return syncTransport ? syncTransport.shares(pid) : Promise.resolve(null); },
   makeShare: function (pid, version) { return syncTransport ? syncTransport.share(pid, { version: version || 0 }) : Promise.resolve(null); },
   revokeShare: function (pid, id) { return syncTransport ? syncTransport.unshare(pid, id) : Promise.resolve(null); },
+  // People on a project (docs/PERSIST.md §5.13): the same, the server's, signed in only.
+  projectPeople: function (pid) { return syncTransport ? syncTransport.members(pid) : Promise.resolve(null); },
+  invitePerson: function (pid, handle) { return syncTransport ? syncTransport.invite(pid, handle) : Promise.resolve(null); },
+  removePerson: function (pid, handle) { return syncTransport ? syncTransport.uninvite(pid, handle) : Promise.resolve(null); },
+  inviteLink: function (pid) { return syncTransport ? syncTransport.inviteLink(pid) : Promise.resolve(null); },
+  revokeInviteLink: function (pid) { return syncTransport ? syncTransport.revokeInviteLink(pid) : Promise.resolve(null); },
+  // Publishing (docs/MARKETPLACE.md §3): the server's, signed in only.
+  projectListing: function (pid) { return syncTransport ? syncTransport.listing(pid) : Promise.resolve(null); },
+  publishProject: function (pid, words) { return syncTransport ? syncTransport.publish(pid, words) : Promise.resolve(null); },
+  unpublishProject: function (pid) { return syncTransport ? syncTransport.unpublish(pid) : Promise.resolve(null); },
+  handOver: function (pid, handle) { return syncTransport ? syncTransport.handOver(pid, handle) : Promise.resolve(null); },
+  /** Follow an invite link: { ok, pid } once the account is on it; sync brings the project down. */
+  joinProject: function (id) { return syncTransport ? syncTransport.join(id) : Promise.resolve(null); },
+  /**
+   * Leave someone else's project: off the server's list now, and out of this
+   * browser (its tombstone says it was shared, so the next round settles it as
+   * leaving, never as a deletion).
+   */
+  leaveProject: function (pid) {
+    if (!syncTransport) return Promise.resolve(null);
+    return syncTransport.leave(pid).then(function (r) {
+      work.removeProject(pid);
+      return r;
+    });
+  },
   useCloud: function (pid) { return syncEngine ? syncEngine.useCloud(pid) : Promise.resolve(false); },
   projectFileText: function (pid, fid) { return work.getText(fid, pid); },
   releaseSync: function () { return syncStatus.release(); },

@@ -262,3 +262,150 @@ export async function shareLimitRules({ dean, read }, expect) {
   const big = await read(ids[0]);
   expect(r.ok && big && big.error === 'too-large', `eleven bytes, over the ten a read may carry: said, not served (${JSON.stringify(big)})`);
 }
+
+/**
+ * Collaborators (docs/PERSIST.md §5.13). `dean` (handle dean) owns, `other`
+ * (handle other) is invited, `newbie` has no account until `signUp()` makes
+ * one with the handle newbie, which an invitation is already waiting for.
+ */
+export async function memberRules({ dean, other, newbie, signUp }, expect, isShareId) {
+  // Handles are shown as GitHub spells them and compared without case.
+  const lc = (x) => String(x || '').toLowerCase();
+  const manifest = (files, name = 'Together') => ({ v: 1, name, createdAt: 1, files, folders: [], suites: {} });
+  const f = (t, id = 'f') => ({ id, path: id + '.bel', hash: h(t) });
+  let r = await dean.commit('m1', { id: 'm1-1', base: 0, manifest: manifest([f('ours')]), texts: { [h('ours')]: 'ours' } });
+  expect(r.ok, 'a project to share with people');
+  expect(!(await other.heads()).some((p) => p.id === 'm1') && (await other.head('m1')) === null, 'before an invitation, nobody else can see it');
+
+  r = await other.invite('m1', 'dean');
+  expect(!r.ok && r.error === 'not-found', 'a stranger cannot invite to it either: to them it is not there');
+  expect((await dean.invite('m1', 'not a handle!')).error === 'bad-handle', 'a handle GitHub could not have is refused');
+  expect((await dean.invite('m1', '@Dean')).error === 'self', 'nor can the owner invite themselves (an @ and any case read as the handle)');
+  r = await dean.invite('m1', '@Other');
+  expect(r.ok && (await dean.invite('m1', 'other')).ok, 'the owner invites by handle; asking twice is the same invitation');
+
+  const listed = (await other.heads()).find((p) => p.id === 'm1');
+  expect(listed && listed.version === 1 && lc(listed.owner) === 'dean', `the project is on the invited account's list, saying whose it is (${JSON.stringify(listed)})`);
+  expect(!(await dean.heads()).find((p) => p.id === 'm1').owner, "and on the owner's own list, it is simply theirs");
+  expect((await other.head('m1')).manifest.name === 'Together' && (await other.blobs('m1', [h('ours')]))[h('ours')] === 'ours',
+    'a member reads the project and its texts');
+  r = await other.commit('m1', { id: 'm1-2', base: 1, manifest: manifest([f('ours'), f('mine', 'g')]), texts: { [h('mine')]: 'mine' } });
+  expect(r.ok && r.version === 2, 'a member commits to it, texts and all');
+  expect((await dean.blobs('m1', [h('mine')]))[h('mine')] === 'mine', "what a member wrote is in the owner's pool");
+  expect(JSON.stringify(await other.missing('own', [h('mine')])) === JSON.stringify([h('mine')]), "and not in the member's own");
+  r = await other.remove('m1', { id: 'm1-x', base: 2 });
+  expect(!r.ok && r.error === 'forbidden', 'a member cannot delete the project');
+  expect((await other.invite('m1', 'newbie')).error === 'forbidden' && (await other.inviteLink('m1')).error === 'forbidden',
+    'nor invite anyone, by handle or by link');
+  const vs = await other.versions('m1');
+  expect(vs.length === 2 && (await other.version('m1', 1)).manifest.files.length === 1, 'a member sees its history');
+  const link = await other.share('m1', {});
+  expect(link.ok && isShareId(link.id) && (await dean.shares('m1')).some((l) => l.id === link.id), 'and makes links, which are the project\'s');
+
+  // An invitation to a handle that has no account yet.
+  expect((await dean.invite('m1', 'newbie')).ok, 'a handle never seen can be invited');
+  let people = await other.members('m1');
+  expect(people && lc(people.owner) === 'dean' && people.members.map((m) => m.handle).join() === 'other' && people.invited.map((i) => i.handle).join() === 'newbie',
+    `everyone on it sees who is: the owner, the members, the invitations waiting (${JSON.stringify(people)})`);
+  await signUp('u_newbie', 'newbie');
+  const theirs = (await newbie.heads()).find((p) => p.id === 'm1');
+  expect(theirs && lc(theirs.owner) === 'dean', 'signed up, the invitation is a membership: the project is on their list');
+  people = await dean.members('m1');
+  expect(people.members.map((m) => m.handle).sort().join() === 'newbie,other' && !people.invited.length, 'and no longer waiting');
+  expect((await dean.uninvite('m1', 'newbie')).ok && !(await newbie.heads()).some((p) => p.id === 'm1') && (await newbie.head('m1')) === null,
+    'the owner removes someone: the project is gone from their list, and from their reach');
+  await other.uninvite('m1', 'dean');
+  expect((await dean.head('m1')) !== null, 'a member cannot remove the owner');
+
+  // The invite link.
+  expect((await dean.members('m1')).link === null, 'before one is made, the owner sees no invite link (looking makes none)');
+  const inv = await dean.inviteLink('m1');
+  expect(inv.ok && isShareId(inv.id) && (await dean.inviteLink('m1')).id === inv.id, 'one invite link per project, the same when asked again');
+  expect((await dean.members('m1')).link === inv.id && (await other.members('m1')).link === null, 'the owner sees it with the people; a member does not');
+  r = await newbie.join(inv.id);
+  expect(r.ok && r.pid === 'm1' && (await newbie.heads()).some((p) => p.id === 'm1'), 'following it signed in adds you, and answers which project to open');
+  expect((await newbie.join(inv.id)).pid === 'm1' && (await dean.join(inv.id)).pid === 'm1', 'following it again, or as the owner, just answers the project');
+  expect((await newbie.leave('m1')).ok && !(await newbie.heads()).some((p) => p.id === 'm1'), 'a member leaves');
+  await dean.revokeInviteLink('m1');
+  expect((await newbie.join(inv.id)).error === 'not-found' && (await newbie.join('x'.repeat(22))).error === 'not-found', 'a revoked link adds nobody');
+  expect((await dean.inviteLink('m1')).id !== inv.id, 'and a new one is a new address');
+
+  // Handing the project over (before deleting the account).
+  expect((await dean.handOver('m1', 'newbie')).error === 'not-a-member', 'only to someone on it');
+  r = await dean.handOver('m1', 'other');
+  expect(r.ok && !(await other.heads()).find((p) => p.id === 'm1').owner && lc((await dean.heads()).find((p) => p.id === 'm1').owner) === 'other',
+    'handed over, it is the new owner\'s, and the old owner is on it as a member');
+  expect((await other.blobs('m1', [h('ours'), h('mine')]))[h('ours')] === 'ours', "its texts are in the new owner's pool");
+  expect((await dean.invite('m1', 'newbie')).error === 'forbidden' && (await other.invite('m1', 'newbie')).ok, 'the new owner manages its people');
+
+  // Deleting it takes its people with it.
+  r = await other.remove('m1', { id: 'm1-d', base: 2 });
+  expect(r.ok && !(await dean.heads()).some((p) => p.id === 'm1') && (await dean.members('m1')) === null, 'deleted by its owner, it leaves every member\'s list');
+}
+
+/**
+ * Submissions (docs/MARKETPLACE.md §2): one version sent to be checked, one per
+ * project and version; the verifier's side is server/verifier.mjs.
+ */
+export async function submitRules({ dean, other }, expect) {
+  const manifest = (files, name = 'Checked') => ({ v: 1, name, createdAt: 1, files, folders: [], suites: {} });
+  const f = (t) => ({ id: 'f', path: 'a.bel', hash: h(t) });
+  let r = await dean.commit('v1', { id: 'v1-1', base: 0, manifest: manifest([f('one')]), texts: { [h('one')]: 'one' } });
+  r = r.ok && await dean.commit('v1', { id: 'v1-2', base: 1, manifest: manifest([f('two')]), texts: { [h('two')]: 'two' } });
+  expect(r && r.ok, 'a project with two versions');
+  const head = await dean.submit('v1', {});
+  expect(head.ok && typeof head.id === 'string' && head.version === 2 && head.state === 'waiting', `version 0 sends the head, as it is now, to wait (${JSON.stringify(head)})`);
+  expect((await dean.submit('v1', { version: 2 })).id === head.id, 'one per project and version: asking again answers the one there is');
+  const first = await dean.submit('v1', { version: 1 });
+  expect(first.ok && first.version === 1 && first.id !== head.id, 'an earlier version is a submission of its own');
+  expect((await dean.submit('v1', { version: 9 })).error === 'no-version' && (await dean.submit('v1', { version: -1 })).error === 'no-version', 'a version that is not there is said so');
+  expect((await other.submit('v1', {})).error === 'not-found' && !(await other.submissions('v1')).length, 'another account cannot send it, nor see what was sent');
+  const listed = await dean.submissions('v1');
+  expect(listed.map((x) => x.version + ':' + x.state + ':' + x.level).join() === '2:waiting:null,1:waiting:null', `listed newest first, waiting, with no level yet (${JSON.stringify(listed)})`);
+  r = await dean.remove('v1', { id: 'v1-d', base: 2 });
+  expect(r.ok && (await dean.submit('v1', {})).error === 'deleted' && !(await dean.submissions('v1')).length, 'deleting the project takes its submissions, and a deleted one cannot be sent');
+}
+
+/**
+ * Publishing (docs/MARKETPLACE.md §3). `postVerdict(id, verdict)` is the
+ * verifier, as each server has it (the queue on D1, a hook in memory).
+ */
+export async function publishRules({ dean, other, postVerdict }, expect) {
+  const manifest = (t) => ({ v: 1, name: 'SN', createdAt: 1, files: [{ id: 'f', path: 'a.bel', hash: h(t) }], folders: [], suites: {} });
+  const commit = (n) => dean.commit('pub', { id: 'pub-' + n, base: n - 1, manifest: manifest('v' + n), texts: { [h('v' + n)]: 'v' + n } });
+  const verdict = (level) => ({ level, label: level === 'checked' ? 'Checked' : level === 'types' ? 'Types only' : 'Failed', reasons: [], runtime: { build: 't' }, at: 1, log: '' });
+  expect((await commit(1)).ok, 'a project to publish');
+  expect((await other.publish('pub', { title: 'Mine' })).error === 'not-found', 'another account cannot publish it: to them it is not there');
+  expect((await dean.publish('pub', { title: '   ' })).error === 'bad-title', 'a listing needs a title');
+  expect((await dean.publish('pub', { title: 'SN', summary: 'x'.repeat(281) })).error === 'bad-summary', 'a summary of up to 280 characters');
+  expect((await dean.publish('pub', { title: 'SN', tags: ['a', 'b', 'c', 'd', 'e', 'f'] })).error === 'bad-tags', 'and up to five tags');
+  let r = await dean.publish('pub', { title: ' Strong  normalization ', summary: 'For the simply typed calculus.', tags: ['Logic', 'LF', 'logic'] });
+  const first = r.listing;
+  expect(r.ok && first.title === 'Strong normalization' && JSON.stringify(first.tags) === '["logic","lf"]' && first.state === 'draft' && !first.shown
+    && first.latest.version === 1 && first.latest.state === 'waiting',
+    `published: a draft, its version sent to be checked, the words as typed and the tags each said once (${JSON.stringify(first)})`);
+  expect((await other.listing('pub')) === null, 'nobody else on it sees it yet');
+
+  const subs = async () => dean.submissions('pub');
+  await postVerdict((await subs())[0].id, verdict('failed'));
+  let l = await dean.listing('pub');
+  expect(l.state === 'draft' && !l.shown && l.latest.level === 'failed', 'a Failed verdict lists nothing: still a draft, and its people see why');
+
+  expect((await commit(2)).ok, 'a second version');
+  r = await dean.publish('pub', { title: 'SN', summary: 'Better.', tags: [] });
+  expect(r.ok && r.listing.id === first.id && r.listing.title === 'SN' && r.listing.latest.version === 2 && r.listing.latest.state === 'waiting',
+    'publishing again sends the newer version, under the same listing, with the words as they are now');
+  await postVerdict((await subs())[0].id, verdict('types'));
+  l = await dean.listing('pub');
+  expect(l.state === 'listed' && l.shown.version === 2 && l.shown.level === 'types', `Types only lists it, at its level (${JSON.stringify(l.shown)})`);
+
+  expect((await commit(3)).ok && (await dean.publish('pub', { title: 'SN' })).ok, 'a third version, published');
+  l = await dean.listing('pub');
+  expect(l.state === 'listed' && l.shown.version === 2 && l.latest.version === 3 && l.latest.state === 'waiting',
+    'while it waits, the listing goes on showing the last version with a verdict');
+
+  expect((await dean.unpublish('pub')).ok && (await dean.listing('pub')) === null && (await subs()).length === 3,
+    'unpublished: the listing is gone, the verdicts stay as the project\'s history');
+  r = await dean.remove('pub', { id: 'pub-d', base: 3 });
+  expect(r.ok && (await dean.publish('pub', { title: 'SN' })).error === 'deleted', 'a deleted project cannot be published');
+}

@@ -1,23 +1,31 @@
 /**
  * Share… (docs/PERSIST.md §5.12): one small window for one project.
  *
- * Read from the top. First who can read the project: a mark (a lock, or the
- * globe once there is a link), the state in a few words, and what it means.
- * Under it, the link itself. Before there is one that is Copy link; after, the
- * address and Copy joined in one control of the same height, so making the
- * link turns the button into the link. Revoke sits at the end of the state it
- * ends. Under a hairline, the links made to single versions from Version
- * history: the version's time and address, with copy and revoke.
+ * Two parts, each under its own mark (Dean, 2026-11-12: the split has to be
+ * seen). First who can read the project: a mark (a lock, or the globe once
+ * there is a link), the state in a few words, and what it means. Under it, the
+ * link itself. Before there is one that is Copy link; after, the address,
+ * Open, Copy and the revoke icon joined in one control of the same height, so
+ * making the link turns the button into the link. Under a hairline, the links
+ * made to single versions from Version history.
  *
- * Links are the server's: the window asks it every time it opens, and keeps
- * nothing. Signed out it says links live in the cloud, as Version history does.
- * Opened from the Project menu, home's row menu and the palette.
+ * Then Collaborators (docs/PERSIST.md §5.13), in purple where the readers'
+ * part is blue: its mark and title, everyone on it, and for the owner "Invite
+ * via", two thin rules broken by words, GitHub handle and Invitation link,
+ * each over its control. The invitation link is the same control as the
+ * reading link, in purple, without Open. A collaborator sees who is on it and
+ * can leave. Every link in the window is revoked from the same icon.
+ *
+ * Links and people are the server's: the window asks it every time it opens,
+ * and keeps nothing. Signed out it says links live in the cloud, as Version
+ * history does. Opened from the Project menu, home's row menu and the palette.
  */
 import { createDialog, openDialog, requestDialogClose } from './dialog.mjs';
 import { CARD_CLASS, WRAP_CLASS, actionButton, el } from './prompt-dialog.mjs';
 import { versionTime, whenWords } from './when.mjs';
 
 const g = typeof window !== 'undefined' ? window : globalThis;
+const R = () => g.Routes || null;
 
 /** What the window says once the project has a link, under "Anyone with the link". */
 export const PROJECT_LINK_WORDS = 'Can read the project, including changes you make later. It isn’t listed anywhere.';
@@ -43,6 +51,22 @@ export function shareProblem(error) {
 }
 
 export const SIGNED_OUT_WORDS = 'Links are kept in the cloud. Sign in to make one.';
+
+/** Under People: what the people on it can do, as the owner reads it and as a collaborator does. */
+export const PEOPLE_WORDS = 'Can change the project with you. Up to 10 people.';
+export const COLLABORATOR_WORDS = 'Everyone here can change the project.';
+/** Beside the invite link. */
+export const INVITE_LINK_WORDS = 'Anyone who opens it while signed in is added.';
+
+/** Why someone could not be invited, or the invite link made, in a sentence. */
+export function inviteProblem(error) {
+  if (error === 'bad-handle') return 'That isn’t a GitHub handle.';
+  if (error === 'self') return 'That’s you: you own this project.';
+  if (error === 'too-many') return 'This project has as many people as it can have.';
+  if (error === 'not-found') return 'This project isn’t in the cloud yet. Try again once it has synced.';
+  if (error === 'forbidden') return 'Only the project’s owner can invite people.';
+  return 'Couldn’t reach the cloud. Try again.';
+}
 export const UNSYNCED_WORDS = 'Some changes here aren’t in the cloud yet, so the link doesn’t show them.';
 
 /**
@@ -52,6 +76,8 @@ export const UNSYNCED_WORDS = 'Some changes here aren’t in the cloud yet, so t
 export const ACCESS = {
   looking: { glyph: 'link', title: 'Looking for a link…', words: '' },
   none: { glyph: 'lock', title: 'Only you', words: NO_LINK_WORDS },
+  // Others on it (docs/PERSIST.md §5.13), and no link: "Only you" would not be true.
+  people: { glyph: 'lock', title: 'Only the people on it', words: NO_LINK_WORDS },
   // Links to single versions, and none to the project: "Only you" would not be true.
   versions: { glyph: 'link', title: 'No link to the project yet', words: NO_LINK_WORDS },
   link: { glyph: 'globe', title: 'Anyone with the link', words: PROJECT_LINK_WORDS },
@@ -70,6 +96,15 @@ const GLYPHS = {
   history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
   unlink: '<path d="m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71"/><path d="m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71"/><path d="M8 2v3"/><path d="M2 8h3"/><path d="M16 19v3"/><path d="M19 16h3"/>',
   alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+  user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  'user-plus': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  'badge-check': '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>',
+  'circle-check': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  'file-text': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  'user-minus': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 11h-6"/>',
 };
 
 export const GLYPH_NAMES = Object.keys(GLYPHS);
@@ -164,11 +199,13 @@ function copied(btn, label, words, done) {
 /**
  * One link: its address and Copy, joined, with a way to open it. `onCopy(ok)`
  * hears whether the clipboard took it. Returns the row; `row.copy()` copies.
+ * `href`: another address than a reading link's (the invitation link);
+ * `open: false` leaves out Open; `tone: 'collab'` is the collaborators' purple.
  */
 export function linkRow(id, opts = {}) {
-  const href = linkAddress(id);
+  const href = opts.href || linkAddress(id);
   const parts = addressParts(href, id);
-  const row = el('div', 'share-link');
+  const row = el('div', 'share-link' + (opts.tone ? ' is-' + opts.tone : ''));
   const field = el('div', 'share-link__address share-window__address');
   field.tabIndex = 0;
   field.dataset.link = href;
@@ -203,7 +240,8 @@ export function linkRow(id, opts = {}) {
     return ok;
   }
   copy.addEventListener('click', doCopy);
-  row.append(field, open, copy);
+  if (opts.open === false) row.append(field, copy);
+  else row.append(field, open, copy);
   row.copy = doCopy;
   return row;
 }
@@ -215,6 +253,28 @@ function iconButton(name, words, className) {
   btn.innerHTML = svgOf(name);
   tip(btn, words);
   return btn;
+}
+
+/**
+ * A link with the icon that revokes it as its last part: every link in the
+ * window is this one shape, and every control ends at the same edge.
+ * `onRevoke(btn)` is called with the icon. Returns the row.
+ */
+function linkLine(row, words, onRevoke) {
+  const off = el('button', 'share-link__revoke share-window__revoke');
+  off.type = 'button';
+  off.appendChild(glyph('unlink'));
+  tip(off, words);
+  off.addEventListener('click', () => onRevoke(off));
+  row.appendChild(off);
+  return row;
+}
+
+/** A thin rule broken by small words in its middle: what comes under it. */
+function dividerLabel(text) {
+  const p = el('p', 'share-divider');
+  p.appendChild(el('span', 'share-divider__text', text));
+  return p;
 }
 
 /** A link to one version: when the version was, its address; copy, revoke. */
@@ -236,6 +296,22 @@ function versionRow(link, onRevoke) {
   const off = iconButton('unlink', 'Revoke link', 'share-version__revoke share-window__revoke');
   off.addEventListener('click', () => onRevoke(link.id, off));
   item.append(copy, off);
+  return item;
+}
+
+/**
+ * One person on the project: their handle, what they are (Owner, You,
+ * Invited), and the one thing that can be done about them from here.
+ */
+function personRow(handle, role, action) {
+  const item = el('li', 'share-person share-window__person');
+  item.dataset.handle = String(handle || '').toLowerCase();
+  item.appendChild(glyph('user', 'share-person__mark'));
+  const text = el('div', 'share-person__text');
+  text.appendChild(el('span', 'share-person__handle', '@' + handle));
+  if (role) text.appendChild(el('span', 'share-person__role', role));
+  item.appendChild(text);
+  if (action) item.appendChild(action);
   return item;
 }
 
@@ -291,6 +367,10 @@ export async function openShareWindow(pid, name) {
   let busy = false;
   let synced = null;
   let links = [];
+  let people = null; // { owner, link, members, invited }, or null where the server keeps none
+  let peopleNote = null;
+  const me = () => String((A && A.user && A.user() && A.user().handle) || '').toLowerCase();
+  const owns = () => !!people && String(people.owner || '').toLowerCase() === me();
 
   /** The slot under the state: one control, always the same height. */
   function slotButton(label, action, variant, glyphName) {
@@ -358,10 +438,8 @@ export async function openShareWindow(pid, name) {
     const project = links.find((l) => !l.version);
     const parts = [];
     if (project) {
-      const off = actionButton('Revoke', 'revoke', 'ghost');
-      off.classList.add('share-access__revoke', 'share-window__revoke');
-      off.addEventListener('click', () => revoke(project.id, off));
-      parts.push(accessRow('link', off), linkRow(project.id));
+      // Revoked from the icon beside it, as every link in the window is.
+      parts.push(accessRow('link'), linkLine(linkRow(project.id), 'Revoke link', (btn) => revoke(project.id, btn)));
     } else {
       const make1 = slotButton('Copy link', 'make', 'primary', 'link');
       make1.classList.add('share-window__make');
@@ -378,7 +456,10 @@ export async function openShareWindow(pid, name) {
         const row = body.querySelector('.share-link');
         if (row && row.copy) row.copy();
       });
-      parts.push(accessRow(links.length ? 'versions' : 'none'), make1);
+      // Anyone else on it, or invited to it: "Only you" would not be true.
+      const others = !!people && ((people.members || []).length > 0 || (people.invited || []).length > 0
+        || String(people.owner || '').toLowerCase() !== me());
+      parts.push(accessRow(links.length ? 'versions' : (others ? 'people' : 'none')), make1);
     }
     if (problem) parts.push(line(problem, 'problem'));
     if (synced === false) parts.push(line(UNSYNCED_WORDS, 'unsynced'));
@@ -393,7 +474,161 @@ export async function openShareWindow(pid, name) {
       versions.append(head, list);
       parts.push(versions);
     }
+    // The people on it come after every link.
+    if (people) parts.push(peopleSection());
     body.replaceChildren(...parts);
+  }
+
+  // ── people (docs/PERSIST.md §5.13) ──────────────────────────────────────
+
+  async function askPeople() {
+    try {
+      const got = typeof P.projectPeople === 'function' ? await P.projectPeople(pid) : null;
+      people = got || null;
+    } catch (_) {
+      people = null;
+    }
+  }
+
+  /** Do `fn` (one call to the server), then ask again who is on it, and draw. */
+  async function change(fn, btn) {
+    if (busy) return null;
+    busy = true;
+    if (btn) btn.disabled = true;
+    let res;
+    try {
+      res = await fn();
+    } catch (_) {
+      res = { ok: false, error: 'network' };
+    }
+    busy = false;
+    peopleNote = res && res.ok === false ? inviteProblem(res.error) : null;
+    if (!peopleNote) await askPeople();
+    if (open === dialogEl) draw();
+    return res;
+  }
+
+  function inviteForm() {
+    const form = el('form', 'share-invite');
+    const field = el('input', 'share-invite__field share-window__invite-field');
+    field.type = 'text';
+    field.placeholder = 'Their GitHub handle';
+    field.setAttribute('aria-label', 'GitHub handle');
+    field.autocomplete = 'off';
+    field.spellcheck = false;
+    field.setAttribute('autocapitalize', 'off');
+    const go = el('button', 'share-invite__go share-window__invite');
+    go.type = 'submit';
+    go.append(glyph('user-plus'), el('span', 'share-label', 'Invite'));
+    form.append(field, go);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const handle = field.value.trim();
+      if (!handle) return;
+      const res = await change(() => P.invitePerson(pid, handle), go);
+      const again = body.querySelector('.share-invite__field');
+      if (again) {
+        if (res && res.ok === false) again.value = handle;
+        again.focus();
+      }
+    });
+    return form;
+  }
+
+  const joinHref = (id) => (R() ? R().joinUrl(id, true) : '/j/' + id);
+
+  /**
+   * The invitation link: before there is one, a quieter Copy link in the
+   * collaborators' purple, which makes it and copies it; after, the same link
+   * control as the reading link's, purple, with the revoke icon beside it.
+   */
+  function inviteLinkBlock() {
+    if (!people.link) {
+      const make = glyphButton('Copy link', 'invite-link', 'secondary', 'link');
+      make.classList.add('share-slot', 'share-slot--collab', 'share-window__invite-link');
+      make.addEventListener('click', async () => {
+        const res = await change(() => P.inviteLink(pid), make);
+        if (!res || !res.ok || !res.id) return;
+        const row = body.querySelector('.share-collab .share-link');
+        if (row && row.copy) row.copy();
+      });
+      return make;
+    }
+    const row = linkRow(people.link, { href: joinHref(people.link), open: false, tone: 'collab' });
+    return linkLine(row, 'Revoke invitation link', (btn) => change(() => P.revokeInviteLink(pid), btn));
+  }
+
+  /**
+   * Who can change the project: its own mark and title, as the readers' state
+   * has at the top, so the window reads as two parts. Everyone on it; then, for
+   * the owner, the two ways in: a GitHub handle, and the invitation link.
+   */
+  function peopleSection() {
+    const owner = owns();
+    const sec = el('section', 'share-collab share-people');
+    const head = el('div', 'share-access share-access--collab');
+    head.dataset.state = 'collab';
+    head.append(
+      glyph('users', 'share-access__mark'),
+      el('h3', 'share-access__title', 'Collaborators'),
+      el('p', 'share-access__words share-window__words', owner ? PEOPLE_WORDS : COLLABORATOR_WORDS),
+    );
+    sec.appendChild(head);
+    const list = el('ul', 'share-versions__list share-people__list');
+    list.appendChild(personRow(people.owner || '?', owner ? 'Owner, you' : 'Owner', null));
+    for (const m of people.members || []) {
+      const mine = String(m.handle || '').toLowerCase() === me();
+      let action = null;
+      if (owner) {
+        action = iconButton('user-minus', 'Remove @' + m.handle, 'share-person__remove share-window__remove');
+        const btn = action;
+        btn.addEventListener('click', () => change(() => P.removePerson(pid, m.handle), btn));
+      } else if (mine) {
+        action = actionButton('Leave', 'leave', 'ghost');
+        action.classList.add('share-person__leave', 'share-window__leave');
+        const btn = action;
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          try {
+            await P.leaveProject(pid);
+          } catch (_) {
+            btn.disabled = false;
+            peopleNote = inviteProblem('network');
+            draw();
+            return;
+          }
+          requestDialogClose(dialogEl);
+          // Off the project: the editor on it has nothing left to show, so home.
+          const Rt = R();
+          if (Rt && Rt.pageOf(g.location) === 'edit') Rt.go(Rt.homeUrl(), { replace: true });
+        });
+      }
+      list.appendChild(personRow(m.handle, mine ? 'You' : '', action));
+    }
+    for (const w of people.invited || []) {
+      let action = null;
+      if (owner) {
+        action = iconButton('user-minus', 'Take back the invitation to @' + w.handle, 'share-person__remove share-window__remove');
+        const btn = action;
+        btn.addEventListener('click', () => change(() => P.removePerson(pid, w.handle), btn));
+      }
+      list.appendChild(personRow(w.handle, 'Invited', action));
+    }
+    sec.appendChild(list);
+    if (!owner) {
+      if (peopleNote) sec.appendChild(line(peopleNote, 'problem'));
+      return sec;
+    }
+    const via = el('div', 'share-invite-via');
+    via.appendChild(el('h4', 'share-invite-via__title', 'Invite via'));
+    via.appendChild(dividerLabel('GitHub handle'));
+    via.appendChild(inviteForm());
+    if (peopleNote) via.appendChild(line(peopleNote, 'problem'));
+    via.appendChild(dividerLabel('Invitation link'));
+    via.appendChild(inviteLinkBlock());
+    via.appendChild(el('p', 'share-invite-via__words', INVITE_LINK_WORDS));
+    sec.appendChild(via);
+    return sec;
   }
 
   /** Ask the server what links there are. `quiet` keeps what is shown until it answers. */
@@ -414,7 +649,7 @@ export async function openShareWindow(pid, name) {
     }
     let got;
     try {
-      got = await P.shareLinks(pid);
+      [got] = await Promise.all([P.shareLinks(pid), askPeople()]);
     } catch (_) {
       got = undefined;
     }

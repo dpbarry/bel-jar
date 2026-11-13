@@ -259,12 +259,3 @@ export function buildHistoryRows(undoStack, redoStack, opts) {
 
   return rows;
 }
-
-/**
- * The panel's count. ⛔ A size, not a direction: "8 steps to undo" read as the
- * panel urging you to undo them.
- */
-export function historySummary(undoCount, redoCount) {
-  const n = (Number(undoCount) || 0) + (Number(redoCount) || 0);
-  return n ? plural(n, 'step', 'steps') : 'No steps yet';
-}

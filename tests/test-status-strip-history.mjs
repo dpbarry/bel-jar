@@ -7,7 +7,7 @@
 // table rather than against each other.
 import {
   KIND_LABELS, labelForKind, describeEntry, filesTouched, relativeTime,
-  buildHistoryRows, historySummary,
+  buildHistoryRows,
 } from '../js/status-strip/status-strip-history.mjs';
 import { buildSegments } from '../js/status-strip/status-strip-segments.mjs';
 
@@ -124,13 +124,6 @@ const entry = (over) => ({
 {
   const rows = buildHistoryRows([], [], { nameOf: () => null });
   expect(rows.length === 1 && rows[0].now, 'an empty history is just the marker');
-}
-
-// ── the panel's count ────────────────────────────────────────────────────────
-{
-  expect(historySummary(0, 0) === 'No steps yet', 'empty reads as a sentence');
-  expect(historySummary(1, 0) === '1 step', 'singular');
-  expect(historySummary(4, 2) === '6 steps', 'a size, not a direction');
 }
 
 // ── the strip segment ────────────────────────────────────────────────────────

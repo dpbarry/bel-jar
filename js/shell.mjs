@@ -51,6 +51,7 @@ import './beluga/beluga-run-boot.mjs';
 import './account/account.mjs';
 import './account/sync-ui.mjs';
 import './ui/share-window.mjs';
+import './ui/publish-window.mjs';
 import './ui/version-history.mjs';
 import './app/app.mjs';
 import './ui/clipboard-read-dialog.mjs';

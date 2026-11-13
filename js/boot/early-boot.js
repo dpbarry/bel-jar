@@ -459,6 +459,7 @@
     const base = short() ? "/" : "index.html";
     if (opts && opts.open) return base + query([["open", opts.open]]);
     if (opts && opts.copy) return base + query([["copy", opts.copy]]);
+    if (opts && opts.join) return base + query([["join", opts.join]]);
     return base + (startsOnLast() ? "?home" : "");
   }
   function editUrl(pid) {
@@ -469,6 +470,15 @@
   }
   function shareUrl(id, absolute) {
     const rel = short() ? "/s/" + encodeURIComponent(id) : "share.html" + query([["s", id]]);
+    if (!absolute) return rel;
+    try {
+      return new URL(rel, g.location && g.location.href ? g.location.href : "https://beljar.deanbarry.com/").href;
+    } catch (_) {
+      return rel;
+    }
+  }
+  function joinUrl(id, absolute) {
+    const rel = short() ? "/j/" + encodeURIComponent(id) : "index.html" + query([["join", id]]);
     if (!absolute) return rel;
     try {
       return new URL(rel, g.location && g.location.href ? g.location.href : "https://beljar.deanbarry.com/").href;
@@ -535,6 +545,11 @@
     const id = param(loc, "copy");
     return id && SHARE_ID.test(id) ? id : null;
   }
+  function joinOf(loc) {
+    if (pageOf(loc) !== "home") return null;
+    const id = param(loc, "join");
+    return id && SHARE_ID.test(id) ? id : null;
+  }
   function pendingOf(loc) {
     return pageOf(loc) === "home" ? projectParam(loc, "open") : null;
   }
@@ -570,12 +585,14 @@
     editUrl,
     privacyUrl,
     shareUrl,
+    joinUrl,
     signInUrl,
     pageOf,
     projectOf,
     pendingOf,
     shareOf,
     copyOf,
+    joinOf,
     go,
     settle,
     nameProject,

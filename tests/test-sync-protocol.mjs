@@ -8,8 +8,8 @@ import {
 import fs from 'node:fs';
 import { createMemoryServer } from '../js/persist/sync/memory-server.mjs';
 import { sha256Now } from './_sync-env.mjs';
-import { serverRules, quotaRules, shareRules, shareLimitRules } from './_sync-protocol-suite.mjs';
-import { isShareId, newShareId, shareVersion, SHARE_ID } from '../js/persist/sync/protocol.mjs';
+import { serverRules, quotaRules, shareRules, shareLimitRules, memberRules, submitRules, publishRules } from './_sync-protocol-suite.mjs';
+import { isShareId, newShareId, shareVersion, SHARE_ID, MEMBER_LIMIT, normalizeHandle } from '../js/persist/sync/protocol.mjs';
 
 let n = 0;
 function expect(cond, msg) {
@@ -63,6 +63,54 @@ expect(hist.owner === 'u_dean' && hist.versions.map((v) => `${v.version}/${v.bas
   await shareLimitRules({ dean: limited.transport('u_dean'), read: limited.readShare }, expect);
   const one = await linked.transport('u_dean').share('s1', { version: 2 });
   expect((await linked.readShare(one.id)).by === 'dean', 'a link says who shared it, by handle');
+}
+
+// Collaborators (docs/PERSIST.md §5.13), on the reference server.
+{
+  const handles = { u_dean: 'dean', u_other: 'other' };
+  const opts = {
+    hash: (t) => Promise.resolve(sha256Now(t)),
+    handleOf: (a) => handles[a] || null,
+    accountOf: (h) => Object.keys(handles).find((a) => handles[a] === h) || null,
+  };
+  const shared = createMemoryServer(opts);
+  await memberRules({
+    dean: shared.transport('u_dean'), other: shared.transport('u_other'), newbie: shared.transport('u_newbie'),
+    signUp: async (account, handle) => { handles[account] = handle; },
+  }, expect, isShareId);
+  expect(shared.history('m1').owner === 'u_other', 'handed over, the server records the new owner');
+
+  // Ten people at most, the owner and invitations waiting included.
+  const small = createMemoryServer({ ...opts, memberLimit: 3 });
+  const d = small.transport('u_dean');
+  await d.commit('q', { id: 'q1', base: 0, manifest: { v: 1, name: 'Q', createdAt: 1, files: [], folders: [], suites: {} } });
+  const asked = [await d.invite('q', 'other'), await d.invite('q', 'someone'), await d.invite('q', 'anyone')];
+  expect(asked[0].ok && asked[1].ok && asked[2].error === 'too-many', `the owner and two more, then too many (${JSON.stringify(asked)})`);
+  const join = await d.inviteLink('q');
+  expect((await small.transport('u_late').join(join.id)).error === 'too-many', 'an invite link counts against the limit too');
+  expect(MEMBER_LIMIT === 10 && normalizeHandle('@Dean-B') === 'dean-b' && normalizeHandle('-x') === null
+    && normalizeHandle('a--b') === null && normalizeHandle('a'.repeat(40)) === null, 'ten people; handles read as GitHub writes them');
+}
+
+// Submissions (docs/MARKETPLACE.md §2), on the reference server, and a verdict as the verifier posts one.
+{
+  const checked = createMemoryServer({ hash: (t) => Promise.resolve(sha256Now(t)) });
+  const dean = checked.transport('u_dean');
+  await submitRules({ dean, other: checked.transport('u_other') }, expect);
+  await dean.commit('w1', { id: 'w1-1', base: 0, manifest: { v: 1, name: 'W', createdAt: 1, files: [], folders: [], suites: {} } });
+  const s = await dean.submit('w1', {});
+  expect(!checked.postVerdict(s.id, { level: 'proved', label: 'Proved', reasons: [] }), 'a verdict of a level there is not is refused');
+  expect(checked.postVerdict(s.id, { level: 'types', label: 'Types only', reasons: [{ words: 'x has no totality declaration.' }], runtime: { build: 'wasm-cps' }, at: 5, log: 'ok' }),
+    'a verdict as js/verify/verdict.mjs makes one is kept');
+  const got = (await dean.submissions('w1'))[0];
+  expect(got.state === 'done' && got.level === 'types' && got.label === 'Types only' && got.reasons[0].words === 'x has no totality declaration.' && got.checkedAt > 0,
+    `and the submission is done, with its level and reasons (${JSON.stringify(got)})`);
+}
+
+// Publishing (docs/MARKETPLACE.md §3), on the reference server.
+{
+  const pub = createMemoryServer({ hash: (t) => Promise.resolve(sha256Now(t)) });
+  await publishRules({ dean: pub.transport('u_dean'), other: pub.transport('u_other'), postVerdict: async (id, v) => pub.postVerdict(id, v) }, expect);
 }
 
 // What an account may hold, on a server made with small limits (plan v6 c10).

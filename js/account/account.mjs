@@ -545,6 +545,51 @@ async function signOutThere(id) {
 }
 
 /**
+ * Before the account goes: for each project it owns that has people on it, ask
+ * whether to give it to one of them. False when the person closed a question
+ * (nothing is deleted then) or a hand-over failed.
+ */
+async function offerHandOvers() {
+  const P = g.Persist;
+  if (!P || typeof P.projectPeople !== 'function') return true;
+  const mine = (typeof P.projects === 'function' ? P.projects() : []).filter((p) => !p.sharedBy);
+  for (const p of mine) {
+    let people = null;
+    try {
+      people = await P.projectPeople(p.id);
+    } catch (_) {
+      people = null;
+    }
+    const others = people && people.members ? people.members.map((m) => m.handle) : [];
+    if (!others.length) continue;
+    const choice = await g.PromptDialog.open({
+      ariaLabel: 'Give the project away',
+      subject: p.name,
+      message: others.length === 1 ? 'Give this project to @' + others[0] + '?' : 'Give this project to one of the people on it?',
+      note: 'Otherwise it is deleted for them too, with your account.',
+      buttons: [
+        ...others.map((h) => ({ action: 'give:' + h, label: 'Give to @' + h, variant: 'secondary' })),
+        { action: 'delete', label: 'Delete it', variant: 'ghost' },
+      ],
+    });
+    if (choice === null) return false;
+    if (choice.startsWith('give:')) {
+      let res = null;
+      try {
+        res = await P.handOver(p.id, choice.slice(5));
+      } catch (_) {
+        res = null;
+      }
+      if (!res || !res.ok) {
+        toast('error', 'Couldn’t give “' + p.name + '” away. Nothing was deleted.');
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
  * Delete account: asked once, then everything the server keeps for the
  * account goes (server/deletion.mjs) and every device signed in to it is
  * signed out. Projects in this browser stay, as its own.
@@ -567,6 +612,10 @@ async function deleteAccount() {
     toast('error', 'You’re offline. Deleting your account needs BelJar’s server.');
     return;
   }
+  // A project of yours that others are on (docs/PERSIST.md §5.13): give it to
+  // one of them first, or it is deleted for them too. Closing the question
+  // deletes nothing.
+  if (!(await offerHandOvers())) return;
   // Sync stops, and a round in flight finishes, before the account goes:
   // nothing this browser sends lands after it.
   await P.stopSync({ hold: true });

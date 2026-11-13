@@ -16,6 +16,7 @@
  *
  *   GET /api/share/<id>   what a link shows   →   200 { ... } | 404 | 413
  *   GET /s/<id>           the reading page (share.html) that asks it
+ *   GET /j/<id>           an invite link (§5.13): to home, which joins and opens the project
  *
  * Neither is cached (a revoked link is dead on the next load) and neither is
  * to be indexed.
@@ -27,9 +28,10 @@
 import { createSyncStore } from './sync-store.mjs';
 import { handleAuth, sessionAccount } from './auth.mjs';
 import { dailySweep } from './deletion.mjs';
+import { TRANSPORT_METHODS } from '../js/persist/sync/protocol.mjs';
+import { handleVerifier } from './verifier.mjs';
 
-const METHODS = new Set(['heads', 'head', 'blobs', 'missing', 'putBlobs', 'commit', 'remove', 'settings', 'commitSettings', 'versions', 'version',
-  'shares', 'share', 'unshare']);
+const METHODS = new Set(TRANSPORT_METHODS);
 const ACCOUNT = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_BODY = 16 * 1024 * 1024;
 
@@ -117,6 +119,14 @@ export default {
     const shared = /^\/api\/share\/([^/]*)$/.exec(url.pathname);
     if (shared) return handleShareRead(request, env, shared[1]);
     if (/^\/s\/[^/]*\/?$/.test(url.pathname)) return sharePage(request, env);
+    // An invite link (docs/PERSIST.md §5.13): home joins the project and opens it.
+    const join = /^\/j\/([A-Za-z0-9_-]{22})\/?$/.exec(url.pathname);
+    if (join) {
+      return new Response(null, { status: 302, headers: { location: '/?join=' + join[1], 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
+    }
+    // The verifier asks for work (docs/MARKETPLACE.md §2): there only with VERIFIER_SECRET set.
+    const verifier = /^\/api\/verifier\/(claim|verdict)$/.exec(url.pathname);
+    if (verifier) return handleVerifier(request, env, verifier[1]);
     if (url.pathname.startsWith('/api/auth/')) {
       const res = await handleAuth(request, env, url.pathname, sameSite, ctx);
       if (res) return res;

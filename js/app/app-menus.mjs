@@ -112,6 +112,10 @@ import { wireMenuTrigger } from '../ui/menu-trigger.mjs';
         ...(window.ShareWindow && window.ShareWindow.available()
           ? [{ label: 'Share…', onSelect: () => window.ShareWindow.open() }]
           : []),
+        // Publishing (docs/MARKETPLACE.md §3), beside it.
+        ...(window.PublishWindow && window.PublishWindow.available()
+          ? [{ label: 'Publish…', onSelect: () => window.PublishWindow.open() }]
+          : []),
         {
           label: 'Download "' + (currentFile ? currentFile.name : 'file') + '"',
           onSelect: downloadCurrentFile,

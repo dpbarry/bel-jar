@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-function loadBeluga() {
+export function loadBeluga() {
   const code = readFileSync(join(root, 'beluga_web.bc.js'), 'utf8');
   const ctx = { console, TextDecoder, TextEncoder, setTimeout, clearTimeout, globalThis: {} };
   ctx.globalThis = ctx;

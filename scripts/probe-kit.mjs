@@ -44,7 +44,7 @@ try {
     strips: document.querySelectorAll('.kit-frame > .jar-strip').length,
     windows: document.querySelectorAll('.kit-frame > .floating-window').length,
     paletteRows: document.querySelectorAll('.kit-frame > .jar-palette .jar-palette-item').length,
-    share: [...document.querySelectorAll('.kit-frame > dialog.share-window-wrap')].map((d) => {
+    share: [...document.querySelectorAll('.kit-frame > dialog.share-window-wrap:not(.publish-window-wrap)')].map((d) => {
       const access = d.querySelector('.share-access');
       const slot = d.querySelector('.share-slot, .share-link');
       return {
@@ -53,14 +53,47 @@ try {
         slot: slot ? (slot.classList.contains('share-link') ? 'link' : 'button') : '',
         height: slot ? Math.round(slot.getBoundingClientRect().height * 10) / 10 : 0,
         versions: d.querySelectorAll('.share-version').length,
+        // Every link revoked from the icon beside it; no text Revoke anywhere.
+        revokes: d.querySelectorAll('.share-link .share-link__revoke').length,
+        textRevoke: [...d.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Revoke'),
         width: Math.round(d.querySelector('.jar-dialog__card').getBoundingClientRect().width),
+        // People (docs/PERSIST.md §5.13), where the window draws them.
+        people: d.querySelector('.share-people') ? {
+          field: !!d.querySelector('.share-invite__field'),
+          fieldHeight: d.querySelector('.share-invite') ? Math.round(d.querySelector('.share-invite').getBoundingClientRect().height * 10) / 10 : 0,
+          rows: d.querySelectorAll('.share-person').length,
+          roles: [...d.querySelectorAll('.share-person__role')].map((r) => r.textContent).join('/'),
+          link: d.querySelector('.share-slot--collab') ? 'button' : (d.querySelector('.share-collab .share-link') ? 'row' : 'none'),
+          slotHeight: d.querySelector('.share-slot--collab') ? Math.round(d.querySelector('.share-slot--collab').getBoundingClientRect().height * 10) / 10 : 0,
+          remove: d.querySelectorAll('.share-person__remove').length,
+          leave: d.querySelectorAll('.share-person__leave').length,
+        } : null,
       };
     }),
     shareLeft: document.querySelectorAll('body > dialog.share-window-wrap').length,
+    // Publish… (docs/MARKETPLACE.md §3), in each state a listing has.
+    publish: [...document.querySelectorAll('.kit-frame > dialog.publish-window-wrap')].map((d) => ({
+      state: d.querySelector('.publish-window').dataset.state || '',
+      standing: !!d.querySelector('.publish-standing'),
+      help: (() => { const t = d.querySelector('.jar-dialog__title'); const h = t && t.querySelector('.publish-help'); return !!h && t.lastElementChild === h && !!h.getAttribute('aria-label'); })(),
+      // The kit's copy has no ids: the reference names the heading's words, which are the title alone.
+      named: /-words$/.test(d.getAttribute('aria-labelledby') || '') ? (d.querySelector('.publish-window__heading') || {}).textContent || '' : '',
+      placeholders: d.querySelectorAll('[placeholder]').length,
+      tagsLabel: (d.querySelector('.publish-window__tags') && d.querySelector('.publish-window__tags').closest('.publish-field').querySelector('.publish-field__label').textContent) || '',
+      form: !!d.querySelector('.publish-form'),
+      reasons: d.querySelectorAll('.publish-reasons__item').length,
+      newer: !!d.querySelector('.publish-window__newer'),
+      owner: !!d.querySelector('.publish-window__owner'),
+      go: (d.querySelector('.publish-window__publish') || {}).textContent || '',
+      unpublish: !!d.querySelector('.publish-window__unpublish'),
+      unpublishInLine: !!d.querySelector('.publish-standing > .publish-window__unpublish'),
+      files: ((d.querySelector('.publish-actions__files') || {}).textContent || '').trim(),
+      width: Math.round(d.querySelector('.jar-dialog__card').getBoundingClientRect().width),
+    })),
     leftLive: document.querySelectorAll('body > .floating-window, body > #notif-panel').length + (window.CommandPalette && window.CommandPalette.isOpen() ? 1 : 0),
   }));
   console.log('  kit:', JSON.stringify({ sections: kit.sections, specimens: kit.specimens }));
-  check(kit.sections.join() === 'Headers,Panel headers,Buttons,The cloud,Menus,Dialogs,Sharing,Home,Toasts,Notifications,The strip,A floating window,Version history,The palette,Not on this page yet', `the kit has its sections (${kit.sections.join(', ')})`);
+  check(kit.sections.join() === 'Headers,Panel headers,Buttons,The cloud,Menus,Dialogs,Sharing,Publishing,Home,Toasts,Notifications,The strip,A floating window,Version history,The palette,Not on this page yet', `the kit has its sections (${kit.sections.join(', ')})`);
   check(!kit.failed.length, `every specimen drew, through the app's own module (${kit.failed.join(' | ') || 'all'})`);
   check(kit.notifCards === 4 && kit.strips === 3 && kit.windows === 2 && kit.paletteRows > 0,
     `one card of each kind, the strip in three states, two windows, and the palette with its rows (${JSON.stringify({ cards: kit.notifCards, strips: kit.strips, windows: kit.windows, paletteRows: kit.paletteRows })})`);
@@ -76,12 +109,42 @@ try {
   {
     const s = kit.share;
     const says = s.map((w) => w.state + '/' + w.mark + '/' + w.slot + '/' + w.versions).join(' ');
-    check(says === 'none/lock/button/0 link/globe/link/2 versions/link/button/1 out/lock/button/0',
-      `the Share window in each state: a lock and Copy link, the globe and the link with two version links, only version links, signed out (${says})`);
+    check(says === 'none/lock/button/0 link/globe/link/2 versions/link/button/1 out/lock/button/0 link/globe/link/0 none/lock/button/0 people/lock/button/0',
+      `the Share window in each state: a lock and Copy link, the globe and the link with two version links, only version links, signed out, then three with people (${says})`);
+    const pp = s.map((w) => w.people);
+    check(pp.slice(0, 4).every((p) => p === null), 'with no people to say, no People section');
+    const [own, fresh, theirs] = pp.slice(4);
+    check(own && own.field && own.rows === 4 && own.roles === 'Owner, you/Invited' && own.link === 'row' && own.remove === 3 && !own.leave,
+      `the owner sees the invite field, everyone on it (the owner, two, one invited), a way to remove each, and the invite link (${JSON.stringify(own)})`);
+    check(fresh && fresh.field && fresh.rows === 1 && fresh.link === 'button' && fresh.remove === 0,
+      `before anyone is on it: the field, the owner alone, and Copy invite link (${JSON.stringify(fresh)})`);
+    check(theirs && !theirs.field && theirs.rows === 3 && theirs.roles === 'Owner/You' && theirs.link === 'none' && theirs.remove === 0 && theirs.leave === 1,
+      `a collaborator sees who is on it, and Leave on their own row, and nothing that manages people (${JSON.stringify(theirs)})`);
+    check(own.fieldHeight === s[0].height, `the invite field is the link's height, one family of controls (${own.fieldHeight} vs ${s[0].height})`);
+    check(s[1].revokes === 1 && s[4].revokes === 2 && s.every((w) => !w.textRevoke),
+      `every link has the revoke icon beside it, the reading link and the invitation link alike, and no window says Revoke in words (${s.map((w) => w.revokes).join(',')})`);
+    check(fresh.slotHeight > 0 && fresh.slotHeight < s[0].height, `before there is an invitation link, its Copy link is thinner than the readers' (${fresh.slotHeight} vs ${s[0].height})`);
     check(s.every((w) => w.height === s[0].height) && s[0].height > 30,
       `Copy link and the link it becomes are one height, so the one turns into the other (${s.map((w) => w.height).join(', ')})`);
-    check(s.every((w) => w.width === 480) && kit.shareLeft === 0,
-      `the window is its own width, 30rem, not the prompt's 24 (${s.map((w) => w.width).join(', ')}), and none is left open (${kit.shareLeft})`);
+    check(s.every((w) => w.width === 528) && kit.shareLeft === 0,
+      `the window is its own width, 33rem, not the prompt's 24 (${s.map((w) => w.width).join(', ')}), and none is left open (${kit.shareLeft})`);
+  }
+  {
+    const p = kit.publish;
+    const says = p.map((w) => w.state).join(',');
+    check(says === 'none,wait,failed,checked,types,checked,signed-out', `the Publish window in each state: not published, a draft, failed, listed Checked, listed Types only, a collaborator's view, signed out (${says})`);
+    check(p[0].form && /Publish$/.test(p[0].go.trim()) && !p[0].unpublish, 'not published: the form, and Publish');
+    check(!p[0].standing && !p[6].standing && p.slice(1, 6).every((w) => w.standing), `how it stands is said only once there is a listing (${p.map((w) => w.standing ? 1 : 0).join('')})`);
+    check(p.every((w) => w.help && w.named === 'Publish “Strong normalization”'), `the circle after the title in every state, and the window named by the title's words alone (${p.map((w) => w.named).join(' | ')})`);
+    check(p.every((w) => w.placeholders === 0) && p[0].tagsLabel === 'Tags (comma-separated)', `no placeholders, and the tags say how they are typed (${p[0].tagsLabel})`);
+    check(p[2].reasons === 1 && p[4].reasons === 1 && p[3].reasons === 0, `a failed version and a Types only one say why; a Checked one has nothing to say (${p.map((w) => w.reasons).join(',')})`);
+    check(p[4].newer && !p[3].newer, 'a newer version waiting is said under the listed one');
+    check(p[3].form && /Publish again$/.test(p[3].go.trim()) && p[3].unpublishInLine && p[4].unpublishInLine,
+      'listed: Publish again, and Unpublish at the end of the line that says how it stands');
+    check(!p[5].unpublish, 'a collaborator has no Unpublish');
+    check(p[0].files === '4 files' && p[3].files === '4 files', `the footer says how many files Publish sends (${p[0].files})`);
+    check(p[5].owner && !p[5].form && !p[6].form, 'a collaborator sees how it stands and that the owner publishes; signed out, no form');
+    check(p.every((w) => w.width === 432), `27rem, narrower than Share, which holds an address (${p.map((w) => w.width).join(',')})`);
   }
   check(kit.homeTiles.split(',').every((t) => /^(\d+)=\1=\1$/.test(t)), `the three ways to start stand in a row (${kit.homeTiles})`);
   check(kit.dupIds.length === 0, `and none of home's ids is on the page twice, though its frame is drawn three times (${kit.dupIds.slice(0, 4).join(', ')})`);

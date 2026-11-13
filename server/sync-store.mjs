@@ -20,6 +20,7 @@
 import {
   sha256, normalizeManifest, isHash, versionsLimit, QUOTA,
   SHARE_LIMIT, SHARE_BYTES, isShareId, newShareId, shareVersion, shareOrder, shareView,
+  MEMBER_LIMIT, normalizeHandle, submissionView, normalizeListing, listingView,
 } from '../js/persist/sync/protocol.mjs';
 
 // What one request may carry. Generous for proofs; small enough that no
@@ -69,6 +70,25 @@ export function createSyncStore(o) {
   const makeShareId = o.shareId || newShareId;
   const shareBytes = o.shareBytes || SHARE_BYTES;
   const shareLimit = o.shareLimit || SHARE_LIMIT;
+  const memberLimit = o.memberLimit || MEMBER_LIMIT;
+
+  async function handleOf(account) {
+    const u = await db.prepare('SELECT handle FROM users WHERE id = ?').bind(account).first();
+    return u ? u.handle : null;
+  }
+
+  async function accountOf(handle) {
+    if (!handle) return null;
+    const u = await db.prepare('SELECT id FROM users WHERE lower(handle) = ?').bind(handle).first();
+    return u ? u.id : null;
+  }
+
+  /** People on a project, the owner included, and invitations still waiting. */
+  async function headcount(pid) {
+    const r = await db.prepare('SELECT (SELECT COUNT(*) FROM members WHERE project = ?) + (SELECT COUNT(*) FROM invites WHERE project = ?) AS n')
+      .bind(pid, pid).first();
+    return 1 + (r ? r.n : 0);
+  }
 
   /** The account's counts (migration 0005): { projects, text_bytes }. */
   async function usageOf(account) {
@@ -143,10 +163,46 @@ export function createSyncStore(o) {
   function transport(account) {
     if (!account) throw new Error('sync store: a transport speaks for one account');
 
-    /** Nobody else's: unknown yet, or this account's. */
+    /** 'owner', 'member', or null: what this account is to a project row (docs/PERSIST.md §5.13). */
+    async function roleIn(p, pid) {
+      if (!p) return null;
+      if (p.owner === account) return 'owner';
+      const m = await db.prepare('SELECT 1 AS m FROM members WHERE project = ? AND account = ?').bind(pid, account).first();
+      return m ? 'member' : null;
+    }
+
+    /** The project and what this account is to it; `role` null for someone else's (or none). */
+    async function access(pid) {
+      const p = typeof pid === 'string' ? await project(pid) : null;
+      return { p, role: await roleIn(p, pid) };
+    }
+
+    /** Nobody else's: unknown yet, or this account's to read and write. */
     async function mayWrite(pid) {
+      const { p, role } = await access(pid);
+      return !p || role != null;
+    }
+
+    /** Whose pool a project's texts are in: its owner's, or this account's for a new one. */
+    async function poolOwner(pid) {
       const p = await project(pid);
-      return !p || p.owner === account;
+      return p ? p.owner : account;
+    }
+
+    /**
+     * Invitations waiting for this account's handle become memberships. One read
+     * when there are none (every round asks), the writes only when there are.
+     */
+    async function claim() {
+      const u = await db.prepare('SELECT lower(u.handle) AS handle FROM users u WHERE u.id = ? '
+        + 'AND EXISTS (SELECT 1 FROM invites i WHERE i.handle = lower(u.handle))').bind(account).first();
+      if (!u) return;
+      await db.batch([
+        db.prepare('INSERT INTO members (project, account, since) SELECT i.project, ?, ? FROM invites i '
+          + 'JOIN projects p ON p.id = i.project WHERE i.handle = ? AND p.owner != ? ON CONFLICT DO NOTHING')
+          .bind(account, now(), u.handle, account),
+        db.prepare('DELETE FROM invites WHERE handle = ?').bind(u.handle),
+      ]);
     }
 
     async function settingsHead() {
@@ -162,29 +218,37 @@ export function createSyncStore(o) {
       return r ? r.version : 0;
     }
 
-    return {
+    const api = {
       async heads(o) {
+        await claim();
+        // The account's projects, and the ones it is on, each of those saying whose it is.
         const rows = await db.prepare(
-          'SELECT p.id AS id, p.head AS version, v.deleted AS deleted FROM projects p '
-          + 'JOIN versions v ON v.project = p.id AND v.version = p.head WHERE p.owner = ?',
-        ).bind(account).all();
-        const list = rows.results.map((r) => ({ id: r.id, version: r.version, deleted: !!r.deleted }));
+          'SELECT p.id AS id, p.head AS version, v.deleted AS deleted, CASE WHEN p.owner = ? THEN NULL ELSE u.handle END AS owner '
+          + 'FROM projects p JOIN versions v ON v.project = p.id AND v.version = p.head LEFT JOIN users u ON u.id = p.owner '
+          + 'WHERE p.owner = ? OR p.id IN (SELECT project FROM members WHERE account = ?)',
+        ).bind(account, account, account).all();
+        const list = rows.results.map((r) => {
+          const row = { id: r.id, version: r.version, deleted: !!r.deleted };
+          if (r.owner != null) row.owner = r.owner;
+          return row;
+        });
         if (!(o && o.settings === true)) return list;
         const s = await db.prepare('SELECT head FROM settings_heads WHERE account = ?').bind(account).first();
         return { projects: list, settings: s && s.head ? s.head : 0 };
       },
 
       async head(pid) {
-        const p = await project(pid);
-        return p && p.owner === account ? headOf(pid, p.head) : null;
+        const { p, role } = await access(pid);
+        return role ? headOf(pid, p.head) : null;
       },
 
       async blobs(pid, hashes) {
         const out = {};
         const wanted = [...new Set(Array.isArray(hashes) ? hashes : [])].filter(isHash).slice(0, LIMITS.hashes);
         if (!wanted.length || !(await mayWrite(pid))) return out;
+        const owner = await poolOwner(pid);
         await Promise.all(wanted.map(async (h) => {
-          const obj = await r2.get(textKey(account, h));
+          const obj = await r2.get(textKey(owner, h));
           if (obj) out[h] = await obj.text();
         }));
         return out;
@@ -192,7 +256,8 @@ export function createSyncStore(o) {
 
       async missing(pid, hashes) {
         const wanted = [...new Set(Array.isArray(hashes) ? hashes : [])].filter(isHash).slice(0, LIMITS.hashes);
-        const have = await held(account, wanted);
+        if (!(await mayWrite(pid))) return wanted;
+        const have = await held(await poolOwner(pid), wanted);
         return wanted.filter((h) => !have.has(h));
       },
 
@@ -201,14 +266,16 @@ export function createSyncStore(o) {
         if (Object.keys(texts && typeof texts === 'object' ? texts : {}).length > LIMITS.putTexts) return { ok: false, error: 'too-many' };
         const entries = await checkedTexts(texts, hash);
         if (!entries) return { ok: false, error: 'bad-text' };
-        return keep(account, entries);
+        return keep(await poolOwner(pid), entries);
       },
 
       async commit(pid, req) {
         if (typeof pid !== 'string' || !pid) return { ok: false, error: 'bad-commit' };
         const p = await project(pid);
-        if (p && p.owner !== account) return { ok: false, error: 'forbidden' };
+        if (p && !(await roleIn(p, pid))) return { ok: false, error: 'forbidden' };
         if (!validCommit(req)) return { ok: false, error: 'bad-commit' };
+        // A project's texts and counts are its owner's, whoever on it commits (§5.13).
+        const owner = p ? p.owner : account;
         const seen = p ? await replayed(pid, req.id) : 0;
         if (seen) return { ok: true, version: seen, replay: true };
         const current = p ? p.head : 0;
@@ -219,21 +286,21 @@ export function createSyncStore(o) {
         if (bytes(json) > LIMITS.manifestBytes) return { ok: false, error: 'bad-manifest' };
         const named = [...new Set(manifest.files.map((f) => f.hash))];
         // One project more than the account may have: a new one is refused.
-        if (!p && (await usageOf(account)).projects >= quota.projects) return { ok: false, error: 'quota-projects' };
+        if (!p && (await usageOf(owner)).projects >= quota.projects) return { ok: false, error: 'quota-projects' };
         if (req.texts != null) {
           if (Object.keys(typeof req.texts === 'object' ? req.texts : {}).length > LIMITS.putTexts) return { ok: false, error: 'too-many' };
           const entries = await checkedTexts(req.texts, hash);
           if (!entries) return { ok: false, error: 'bad-text' };
           const wanted = new Set(named);
-          const kept = await keep(account, entries.filter(([h]) => wanted.has(h)));
+          const kept = await keep(owner, entries.filter(([h]) => wanted.has(h)));
           if (!kept.ok) return kept;
         }
-        const have = await held(account, named);
+        const have = await held(owner, named);
         const missing = named.filter((h) => !have.has(h));
         if (missing.length) return { ok: false, missing };
         let moved = false;
         try {
-          moved = await advance('projects', 'id', pid, account, req.base,
+          moved = await advance('projects', 'id', pid, owner, req.base,
             db.prepare('INSERT INTO versions (project, version, base, commit_id, deleted, manifest, created_at) '
               + 'SELECT ?, ?, ?, ?, 0, ?, ? WHERE changes() = 1')
               .bind(pid, req.base + 1, req.base, req.id, json, now()),
@@ -241,14 +308,14 @@ export function createSyncStore(o) {
             // A project counts from its first version, and again once a deleted one comes back.
             db.prepare('INSERT INTO usage (account, projects, text_bytes) SELECT ?, 1, 0 WHERE changes() = 1 AND '
               + '(? = 0 OR EXISTS (SELECT 1 FROM versions WHERE project = ? AND version = ? AND deleted = 1)) '
-              + 'ON CONFLICT (account) DO UPDATE SET projects = usage.projects + 1').bind(account, req.base, pid, req.base));
+              + 'ON CONFLICT (account) DO UPDATE SET projects = usage.projects + 1').bind(owner, req.base, pid, req.base));
         } catch (_) {
           // The same commit id landed at this moment from a retry: fall through to the replay check.
           moved = false;
         }
         if (moved) return { ok: true, version: req.base + 1 };
         const again = await project(pid);
-        if (again && again.owner !== account) return { ok: false, error: 'forbidden' };
+        if (again && !(await roleIn(again, pid))) return { ok: false, error: 'forbidden' };
         const replay = again ? await replayed(pid, req.id) : 0;
         if (replay) return { ok: true, version: replay, replay: true };
         return { ok: false, head: again ? await headOf(pid, again.head) : null };
@@ -276,6 +343,17 @@ export function createSyncStore(o) {
               // And its links go with it (docs/PERSIST.md §5.12), only once the deletion is in.
               db.prepare('DELETE FROM shares WHERE project = ? AND EXISTS '
                 + '(SELECT 1 FROM versions WHERE project = ? AND version = ? AND deleted = 1 AND commit_id = ?)').bind(pid, pid, req.base + 1, req.id),
+              // And its people and invite link (§5.13), the same way.
+              db.prepare('DELETE FROM members WHERE project = ? AND EXISTS '
+                + '(SELECT 1 FROM versions WHERE project = ? AND version = ? AND deleted = 1 AND commit_id = ?)').bind(pid, pid, req.base + 1, req.id),
+              db.prepare('DELETE FROM invites WHERE project = ? AND EXISTS '
+                + '(SELECT 1 FROM versions WHERE project = ? AND version = ? AND deleted = 1 AND commit_id = ?)').bind(pid, pid, req.base + 1, req.id),
+              db.prepare('DELETE FROM listings WHERE project = ? AND EXISTS '
+                + '(SELECT 1 FROM versions WHERE project = ? AND version = ? AND deleted = 1 AND commit_id = ?)').bind(pid, pid, req.base + 1, req.id),
+              db.prepare('DELETE FROM submissions WHERE project = ? AND EXISTS '
+                + '(SELECT 1 FROM versions WHERE project = ? AND version = ? AND deleted = 1 AND commit_id = ?)').bind(pid, pid, req.base + 1, req.id),
+              db.prepare('DELETE FROM join_links WHERE project = ? AND EXISTS '
+                + '(SELECT 1 FROM versions WHERE project = ? AND version = ? AND deleted = 1 AND commit_id = ?)').bind(pid, pid, req.base + 1, req.id),
             ]);
         } catch (_) {
           moved = false;
@@ -288,8 +366,8 @@ export function createSyncStore(o) {
       },
 
       async versions(pid, o) {
-        const p = await project(pid);
-        if (!p || p.owner !== account) return [];
+        const { p, role } = await access(pid);
+        if (!role) return [];
         const before = o && Number.isInteger(o.before) && o.before > 0 ? o.before : p.head + 1;
         // The summary is read inside D1 (its JSON functions): a page of history
         // costs one query and carries no manifest.
@@ -308,24 +386,24 @@ export function createSyncStore(o) {
       },
 
       async version(pid, n) {
-        const p = await project(pid);
-        if (!p || p.owner !== account || !Number.isInteger(n)) return null;
+        const { role } = await access(pid);
+        if (!role || !Number.isInteger(n)) return null;
         const v = await db.prepare('SELECT version, deleted, manifest, created_at FROM versions WHERE project = ? AND version = ?')
           .bind(pid, n).first();
         return v ? { version: v.version, createdAt: v.created_at, deleted: !!v.deleted, manifest: v.deleted ? null : JSON.parse(v.manifest) } : null;
       },
 
       async shares(pid) {
-        const p = await project(pid);
-        if (!p || p.owner !== account) return [];
+        const { p, role } = await access(pid);
+        if (!role) return [];
         const rows = await db.prepare('SELECT s.id AS id, s.version AS version, s.created_at AS created_at, v.created_at AS version_at FROM shares s '
-          + 'LEFT JOIN versions v ON v.project = s.project AND v.version = s.version WHERE s.project = ? AND s.owner = ?').bind(pid, account).all();
+          + 'LEFT JOIN versions v ON v.project = s.project AND v.version = s.version WHERE s.project = ? AND s.owner = ?').bind(pid, p.owner).all();
         return rows.results.map((r) => ({ id: r.id, version: r.version, createdAt: r.created_at, versionAt: r.version ? r.version_at || 0 : 0 })).sort(shareOrder);
       },
 
       async share(pid, so) {
-        const p = typeof pid === 'string' ? await project(pid) : null;
-        if (!p || p.owner !== account) return { ok: false, error: 'not-found' };
+        const { p, role } = await access(pid);
+        if (!role) return { ok: false, error: 'not-found' };
         const version = shareVersion(so);
         if (version == null) return { ok: false, error: 'no-version' };
         const v = await db.prepare('SELECT deleted FROM versions WHERE project = ? AND version = ?').bind(pid, version || p.head).first();
@@ -339,20 +417,196 @@ export function createSyncStore(o) {
         const count = await db.prepare('SELECT COUNT(*) AS n FROM shares WHERE project = ?').bind(pid).first();
         if (count && count.n >= shareLimit) return { ok: false, error: 'too-many' };
         // Only while the project's head is not a deletion: a link made as the
-        // project is deleted would otherwise outlive it.
+        // project is deleted would otherwise outlive it. A link is the project's,
+        // kept under its owner, whoever on it made it.
         await db.prepare('INSERT INTO shares (id, project, owner, version, created_at) '
           + 'SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM projects p JOIN versions v ON v.project = p.id AND v.version = p.head '
           + 'WHERE p.id = ? AND p.owner = ? AND v.deleted = 0) ON CONFLICT (project, version) DO NOTHING')
-          .bind(makeShareId(), pid, account, version, now(), pid, account).run();
+          .bind(makeShareId(), pid, p.owner, version, now(), pid, p.owner).run();
         const made = await there();
         return made ? answer(made) : { ok: false, error: 'deleted' };
       },
 
       async unshare(pid, id) {
-        if (typeof id === 'string' && typeof pid === 'string') {
-          await db.prepare('DELETE FROM shares WHERE id = ? AND project = ? AND owner = ?').bind(id, pid, account).run();
+        if (typeof id === 'string' && typeof pid === 'string' && (await access(pid)).role) {
+          await db.prepare('DELETE FROM shares WHERE id = ? AND project = ?').bind(id, pid).run();
         }
         return { ok: true };
+      },
+
+      async members(pid) {
+        const { p, role } = await access(pid);
+        if (!role) return null;
+        const people = await db.prepare('SELECT u.handle AS handle, m.since AS since FROM members m JOIN users u ON u.id = m.account '
+          + 'WHERE m.project = ? ORDER BY m.since').bind(pid).all();
+        const waiting = await db.prepare('SELECT handle, since FROM invites WHERE project = ? ORDER BY since').bind(pid).all();
+        // The invite link is the owner's to see: asking for it would make one.
+        const link = role === 'owner' ? await db.prepare('SELECT id FROM join_links WHERE project = ?').bind(pid).first() : null;
+        return {
+          owner: await handleOf(p.owner),
+          link: link ? link.id : null,
+          members: people.results.map((r) => ({ handle: r.handle, since: r.since })),
+          invited: waiting.results.map((r) => ({ handle: r.handle, since: r.since })),
+        };
+      },
+
+      async invite(pid, handle) {
+        const { p, role } = await access(pid);
+        if (!role || (await headOf(pid, p.head)).deleted) return { ok: false, error: 'not-found' };
+        if (role !== 'owner') return { ok: false, error: 'forbidden' };
+        const h = normalizeHandle(handle);
+        if (!h) return { ok: false, error: 'bad-handle' };
+        const who = await accountOf(h);
+        if (who === account) return { ok: false, error: 'self' };
+        const there = who
+          ? await db.prepare('SELECT 1 AS x FROM members WHERE project = ? AND account = ?').bind(pid, who).first()
+          : await db.prepare('SELECT 1 AS x FROM invites WHERE project = ? AND handle = ?').bind(pid, h).first();
+        if (there) return { ok: true };
+        if ((await headcount(pid)) >= memberLimit) return { ok: false, error: 'too-many' };
+        await (who
+          ? db.prepare('INSERT INTO members (project, account, since) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').bind(pid, who, now())
+          : db.prepare('INSERT INTO invites (project, handle, since) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').bind(pid, h, now())).run();
+        return { ok: true };
+      },
+
+      async uninvite(pid, handle) {
+        const { role } = await access(pid);
+        const h = normalizeHandle(handle);
+        if (role !== 'owner' || !h) return { ok: true };
+        const who = await accountOf(h);
+        await db.batch([
+          db.prepare('DELETE FROM invites WHERE project = ? AND handle = ?').bind(pid, h),
+          ...(who ? [db.prepare('DELETE FROM members WHERE project = ? AND account = ?').bind(pid, who)] : []),
+        ]);
+        return { ok: true };
+      },
+
+      async leave(pid) {
+        if (typeof pid === 'string') await db.prepare('DELETE FROM members WHERE project = ? AND account = ?').bind(pid, account).run();
+        return { ok: true };
+      },
+
+      async inviteLink(pid) {
+        const { p, role } = await access(pid);
+        if (!role || (await headOf(pid, p.head)).deleted) return { ok: false, error: 'not-found' };
+        if (role !== 'owner') return { ok: false, error: 'forbidden' };
+        await db.prepare('INSERT INTO join_links (id, project, created_at) VALUES (?, ?, ?) ON CONFLICT (project) DO NOTHING')
+          .bind(makeShareId(), pid, now()).run();
+        const j = await db.prepare('SELECT id FROM join_links WHERE project = ?').bind(pid).first();
+        return j ? { ok: true, id: j.id } : { ok: false, error: 'not-found' };
+      },
+
+      async revokeInviteLink(pid) {
+        if ((await access(pid)).role === 'owner') await db.prepare('DELETE FROM join_links WHERE project = ?').bind(pid).run();
+        return { ok: true };
+      },
+
+      async join(id) {
+        const j = isShareId(id) ? await db.prepare('SELECT project FROM join_links WHERE id = ?').bind(id).first() : null;
+        const { p, role } = j ? await access(j.project) : { p: null, role: null };
+        if (!p || (await headOf(j.project, p.head)).deleted) return { ok: false, error: 'not-found' };
+        if (role) return { ok: true, pid: j.project };
+        if ((await headcount(j.project)) >= memberLimit) return { ok: false, error: 'too-many' };
+        const mine = normalizeHandle(await handleOf(account));
+        await db.batch([
+          db.prepare('INSERT INTO members (project, account, since) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').bind(j.project, account, now()),
+          // An invitation by handle, if there was one, is this membership now.
+          db.prepare('DELETE FROM invites WHERE project = ? AND handle = ?').bind(j.project, mine || ''),
+        ]);
+        return { ok: true, pid: j.project };
+      },
+
+      /**
+       * The owner gives the project to a member (before deleting the account, §5.13):
+       * the texts its versions name are copied into the new owner's pool, the
+       * project and its links become theirs, and the old owner stays on it as a member.
+       */
+      async handOver(pid, handle) {
+        const { p, role } = await access(pid);
+        if (role !== 'owner') return { ok: false, error: 'not-found' };
+        const to = await accountOf(normalizeHandle(handle));
+        const member = to ? await db.prepare('SELECT 1 AS x FROM members WHERE project = ? AND account = ?').bind(pid, to).first() : null;
+        if (!member) return { ok: false, error: 'not-a-member' };
+        const rows = await db.prepare('SELECT manifest FROM versions WHERE project = ? AND deleted = 0').bind(pid).all();
+        const named = new Set();
+        for (const r of rows.results) for (const f of JSON.parse(r.manifest).files) named.add(f.hash);
+        const entries = [];
+        for (const h of named) {
+          const obj = await r2.get(textKey(account, h));
+          if (obj) entries.push([h, await obj.text()]);
+        }
+        const kept = await keep(to, entries);
+        if (!kept.ok) return kept;
+        const live = !(await headOf(pid, p.head)).deleted;
+        await db.batch([
+          db.prepare('UPDATE projects SET owner = ? WHERE id = ? AND owner = ?').bind(to, pid, account),
+          db.prepare('DELETE FROM members WHERE project = ? AND account = ?').bind(pid, to),
+          db.prepare('INSERT INTO members (project, account, since) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').bind(pid, account, now()),
+          db.prepare('UPDATE shares SET owner = ? WHERE project = ?').bind(to, pid),
+          ...(live ? [
+            db.prepare('UPDATE usage SET projects = MAX(0, projects - 1) WHERE account = ?').bind(account),
+            db.prepare('INSERT INTO usage (account, projects, text_bytes) VALUES (?, 1, 0) '
+              + 'ON CONFLICT (account) DO UPDATE SET projects = usage.projects + 1').bind(to),
+          ] : []),
+        ]);
+        return { ok: true };
+      },
+
+
+      async submit(pid, o) {
+        const { p, role } = await access(pid);
+        if (!role) return { ok: false, error: 'not-found' };
+        const asked = o && o.version != null ? o.version : 0;
+        if (!Number.isInteger(asked) || asked < 0) return { ok: false, error: 'no-version' };
+        const v = await db.prepare('SELECT version, deleted FROM versions WHERE project = ? AND version = ?').bind(pid, asked || p.head).first();
+        if (!v) return { ok: false, error: 'no-version' };
+        if (v.deleted) return { ok: false, error: 'deleted' };
+        // One per project and version: a second ask answers the one there is.
+        await db.prepare('INSERT INTO submissions (id, project, owner, version, created_at, state) VALUES (?, ?, ?, ?, ?, \'waiting\') '
+          + 'ON CONFLICT (project, version) DO NOTHING').bind(makeShareId(), pid, p.owner, v.version, now()).run();
+        const row = await db.prepare('SELECT id, version, state FROM submissions WHERE project = ? AND version = ?').bind(pid, v.version).first();
+        return row ? { ok: true, id: row.id, version: row.version, state: row.state } : { ok: false, error: 'no-version' };
+      },
+
+      async submissions(pid) {
+        if (!(await access(pid)).role) return [];
+        const rows = await db.prepare('SELECT id, version, state, created_at, checked_at, verdict FROM submissions WHERE project = ? ORDER BY version DESC')
+          .bind(pid).all();
+        return rows.results.map((r) => submissionView({
+          id: r.id, version: r.version, state: r.state, createdAt: r.created_at, checkedAt: r.checked_at,
+          verdict: r.verdict ? JSON.parse(r.verdict) : null,
+        }));
+      },
+
+
+      async publish(pid, o) {
+        const { p, role } = await access(pid);
+        if (!role) return { ok: false, error: 'not-found' };
+        if (role !== 'owner') return { ok: false, error: 'forbidden' };
+        if ((await headOf(pid, p.head)).deleted) return { ok: false, error: 'deleted' };
+        const words = normalizeListing(o);
+        if (words.error) return { ok: false, error: words.error };
+        const at = now();
+        await db.prepare('INSERT INTO listings (id, project, title, summary, tags, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) '
+          + 'ON CONFLICT (project) DO UPDATE SET title = excluded.title, summary = excluded.summary, tags = excluded.tags, updated_at = excluded.updated_at')
+          .bind(makeShareId(), pid, words.title, words.summary, JSON.stringify(words.tags), at, at).run();
+        // Publishing sends the project as it is now to be checked.
+        await api.submit(pid, {});
+        return { ok: true, listing: await api.listing(pid) };
+      },
+
+      async unpublish(pid) {
+        if ((await access(pid)).role === 'owner') await db.prepare('DELETE FROM listings WHERE project = ?').bind(pid).run();
+        return { ok: true };
+      },
+
+      async listing(pid) {
+        if (!(await access(pid)).role) return null;
+        const row = await db.prepare('SELECT id, title, summary, tags, created_at, updated_at FROM listings WHERE project = ?').bind(pid).first();
+        if (!row) return null;
+        return listingView({
+          id: row.id, title: row.title, summary: row.summary, tags: JSON.parse(row.tags), createdAt: row.created_at, updatedAt: row.updated_at,
+        }, await api.submissions(pid));
       },
 
       settings: settingsHead,
@@ -387,6 +641,7 @@ export function createSyncStore(o) {
         return { ok: false, head: await settingsHead() };
       },
     };
+    return api;
   }
 
   /**

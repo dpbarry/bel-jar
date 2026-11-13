@@ -1,7 +1,9 @@
 // The sync engine under a hostile schedule (docs/PERSIST.md §5, "Tests before
 // the server exists").
 //
-// Several devices share one account and one memory server. A seeded schedule
+// Several devices share one account and one memory server; in every fourth
+// run they are of two accounts, every project shared between them as it is
+// made (collaborators, docs/PERSIST.md §5.13), so two people's edits meet. A seeded schedule
 // interleaves local work (edits, new files, renames, deletes of lines, files
 // and whole projects, folders, suites, new projects), sync rounds, and the
 // network: every call waits in a queue until the schedule delivers it, drops
@@ -59,6 +61,8 @@ const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 const PATHS = ['a.bel', 'b.bel', 'c.bel', 'lib/d.bel', 'lib/e.bel', 'x.cfg'];
 const FOLDERS = ['empty', 'lib', 'more/stuff'];
 const ACCOUNT = 'u_sim';
+const ACCOUNTS = [ACCOUNT, 'u_sim2'];
+const HANDLES = { u_sim: 'sim', u_sim2: 'sim2' };
 
 // What the runs reached, summed over every seed: a schedule that stopped
 // reaching lost answers, replays, conflicts or deletes would pass while
@@ -80,7 +84,12 @@ function simulate(seed, opts) {
   // People edit where they are: most edits land near the top, so two
   // devices often touch the same lines.
   const spot = (n) => (rand() < 0.45 ? 0 : Math.floor(rand() * n));
-  const server = createMemoryServer({ hash: syncHash });
+  const server = createMemoryServer({
+    hash: syncHash,
+    handleOf: (a) => HANDLES[a] || null,
+    accountOf: (h) => Object.keys(HANDLES).find((a) => HANDLES[a] === h) || null,
+  });
+  const accounts = opts.accounts || 1;
   const queue = [];
   const faults = { on: true };
   const devices = [];
@@ -90,7 +99,7 @@ function simulate(seed, opts) {
   const log = [];
 
   function transportFor(dev) {
-    const real = server.transport(ACCOUNT);
+    const real = server.transport(dev.account);
     const t = {};
     for (const method of Object.keys(real)) {
       t[method] = (...args) => {
@@ -102,10 +111,10 @@ function simulate(seed, opts) {
   }
 
   for (let i = 0; i < opts.devices; i++) {
-    const dev = { offline: false, running: null, tokens: 0, checked: new Set(), belugaMode: 'wasm-cps' };
+    const dev = { offline: false, running: null, tokens: 0, checked: new Set(), belugaMode: 'wasm-cps', account: ACCOUNTS[i % accounts] };
     dev.t = transportFor(dev);
     Object.assign(dev, makeDevice(server, {
-      account: ACCOUNT,
+      account: dev.account,
       name: 'D' + i,
       transport: dev.t,
       trace: (e) => { if (e.kind === 'moved') reach.moved += 1; },
@@ -240,7 +249,9 @@ function simulate(seed, opts) {
       deleteFile(dev.work, pid, f.id);
     } else if (r < 0.74) {
       dev.work.renameProject(pid, 'P' + Math.floor(rand() * 5));
-    } else if (r < 0.76 && projects.length > 1) {
+    } else if (r < 0.76 && projects.length > 1 && accounts === 1) {
+      // (Two accounts: deleting someone else's project is leaving it, which no
+      // convergence check could tell from a loss; it has its own engine tests.)
       const texts = [];
       for (const f of files) texts.push(...sidesOf(dev, pid, f.id));
       if (dev.work.deleteProject(pid)) {
@@ -312,6 +323,11 @@ function simulate(seed, opts) {
     }
     const res = clone(await real[method](...clone(args)));
     if (res && res.replay) reach.replays += 1;
+    // Two accounts: a project is shared with the other account as it is made.
+    if (accounts > 1 && method === 'commit' && res && res.ok && !res.replay && args[1] && args[1].base === 0) {
+      const owner = server.history(args[0]).owner;
+      for (const a of ACCOUNTS) if (a !== owner) await server.transport(owner).invite(args[0], HANDLES[a]);
+    }
     if (fate === 'lose') {
       reach.lost += 1;
       reject(new Error('response lost'));
@@ -422,7 +438,7 @@ function check(seed, run) {
       expect(v.version === i + 1 && v.base === i, `${tag}: ${pid} history is a line (version ${v.version} over ${v.base})`);
     });
     const top = h.versions[h.versions.length - 1].manifest;
-    const onServer = top.files.map((f) => ({ id: f.id, path: f.path, text: run.server.text(ACCOUNT, f.hash) }));
+    const onServer = top.files.map((f) => ({ id: f.id, path: f.path, text: run.server.text(h.owner, f.hash) }));
     expect(JSON.stringify(onServer) === JSON.stringify(mine[pid].files), `${tag}: ${pid} files match the server's head`);
     expect(top.name === mine[pid].name, `${tag}: ${pid} name matches the server's head`);
   }
@@ -441,7 +457,9 @@ function check(seed, run) {
     }
     expect(d.settings.get('belugaMode') === d.belugaMode, `${tag}: ${d.name} keeps the belugaMode it set itself`);
     const synced = (dev) => JSON.stringify(cleanSyncedValues(dev.settings.exportBundle(0).values));
-    expect(synced(d) === synced(run.devices[0]), `${tag}: ${d.name} has the synced settings (${synced(d)} vs ${synced(run.devices[0])})`);
+    // Settings are each account's own: compared with the first device of the same account.
+    const peer = run.devices.find((x) => x.account === d.account);
+    expect(synced(d) === synced(peer), `${tag}: ${d.name} has the synced settings (${synced(d)} vs ${synced(peer)})`);
   }
   return run.created.size;
 }
@@ -450,7 +468,7 @@ const SEEDS = Number(process.env.SYNC_SIM_SEEDS || 300);
 let tokens = 0;
 let steps = 0;
 for (let seed = 1; seed <= SEEDS; seed++) {
-  const opts = { devices: 2 + (seed % 3), steps: 250 + (seed % 5) * 50 };
+  const opts = { devices: 2 + (seed % 3), steps: 250 + (seed % 5) * 50, accounts: seed % 4 === 0 ? 2 : 1 };
   const run = await simulate(seed, opts);
   tokens += check(seed, run);
   steps += opts.steps;
@@ -460,4 +478,4 @@ if (SEEDS >= 60) {
   for (const k of Object.keys(reach)) expect(reach[k] >= 3, `the schedule reached ${k} (${reach[k]} times; want at least 3)`);
 }
 const summary = Object.entries(reach).map(([k, v]) => `${k} ${v}`).join(', ');
-console.log(`OK sync simulator (${checks} checks: ${SEEDS} seeded runs, ${steps} steps, ${tokens} edits, every run converged with nothing lost; reached: ${summary})`);
+console.log(`OK sync simulator (${checks} checks: ${SEEDS} seeded runs, ${steps} steps, ${tokens} edits, every run converged with nothing lost, one in four of them two accounts on shared projects; reached: ${summary})`);

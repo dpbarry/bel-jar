@@ -2016,10 +2016,6 @@
     }
     return rows2;
   }
-  function historySummary(undoCount, redoCount) {
-    const n = (Number(undoCount) || 0) + (Number(redoCount) || 0);
-    return n ? plural2(n, "step", "steps") : "No steps yet";
-  }
 
   // js/status-strip/status-strip-popup.mjs
   var PAD = 6;
@@ -2059,6 +2055,15 @@
   function anchor() {
     anchorAbove(panelEl, ".jar-strip__seg--history", "right");
   }
+  function versionsAvailable() {
+    const V = global2.VersionHistory;
+    return !!V && typeof V.available === "function" && V.available();
+  }
+  function openVersions(e) {
+    e.preventDefault();
+    close2();
+    global2.VersionHistory?.open?.();
+  }
   function ensurePanel() {
     if (panelEl && panelEl.isConnected) return panelEl;
     panelEl = document.createElement("div");
@@ -2070,16 +2075,20 @@
     const title = document.createElement("span");
     title.className = "jar-hist__title";
     title.textContent = "Edit history";
-    const count = document.createElement("span");
-    count.className = "jar-hist__count";
+    const versions = document.createElement("button");
+    versions.type = "button";
+    versions.className = "jar-hist__versions";
+    versions.textContent = "Version history";
+    versions.hidden = true;
+    versions.addEventListener("click", openVersions);
     head.appendChild(title);
-    head.appendChild(count);
+    head.appendChild(versions);
     panelEl.appendChild(head);
     listEl2 = document.createElement("div");
     listEl2.className = "jar-hist__list";
     listEl2.setAttribute("role", "listbox");
     panelEl.appendChild(listEl2);
-    panelEl._count = count;
+    panelEl._versions = versions;
     document.body.appendChild(panelEl);
     return panelEl;
   }
@@ -2147,7 +2156,7 @@
     const undo = H.getUndoStack ? H.getUndoStack() : [];
     const redo = H.getRedoStack ? H.getRedoStack() : [];
     rows = buildHistoryRows(undo, redo, { nameOf, now: Date.now() });
-    panel._count.textContent = historySummary(undo.length, redo.length);
+    panel._versions.hidden = !versionsAvailable();
     listEl2.textContent = "";
     rows.forEach((row, i) => listEl2.appendChild(rowEl(row, i)));
     if (active2 < 0 || active2 >= rows.length) active2 = rows.findIndex((r) => r.now);
@@ -2202,6 +2211,7 @@
       return;
     }
     if (e.key === "Enter" || e.key === " ") {
+      if (panelEl && e.target === panelEl._versions) return;
       e.preventDefault();
       travelTo(active2);
     }

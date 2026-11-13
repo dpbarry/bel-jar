@@ -346,6 +346,27 @@
   --share-copy-fg: var(--accent-high);
   --share-done-fg: var(--ide-status-clean);
   --share-danger-wash: color-mix(in oklab, var(--ide-status-error) 12%, transparent);
+  /* Collaborators (docs/PERSIST.md §5.13): purple beside the readers' blue, so
+     who can change a project never reads as who can read it. */
+  --collab-mid: light-dark(hsl(266, 52%, 56%), hsl(266, 62%, 74%));
+  --collab-high: light-dark(hsl(266, 48%, 42%), hsl(266, 72%, 81%));
+  --share-collab-bg: color-mix(in oklab, var(--collab-mid) 16%, transparent);
+  --share-collab-fg: var(--collab-high);
+  --share-collab-copy-bg: color-mix(in oklab, var(--collab-mid) 12%, transparent);
+  --share-collab-copy-bg-hover: color-mix(in oklab, var(--collab-mid) 20%, transparent);
+  --share-collab-slot: 1.875rem;
+  /* Publish… (docs/MARKETPLACE.md §3): the label of a listed version, in its
+     level's colour, and the circle beside the title that explains publishing. */
+  --publish-checked-bg: color-mix(in oklab, var(--ide-status-clean) 16%, transparent);
+  --publish-types-bg: color-mix(in oklab, var(--ide-status-warning) 16%, transparent);
+  --publish-label-pad-y: 0.125rem;
+  --publish-label-pad-x: 0.5rem;
+  --publish-label-line: 1.125rem;
+  /* The sentence beside the label: its first line centred on the label. In em,
+     resolved where it is used, at the sentence's own size. */
+  --publish-words-nudge: calc((var(--publish-label-line) + 2 * var(--publish-label-pad-y) - 1.45em) / 2);
+  --publish-help: 1.125rem;
+  --publish-window: 27rem;
 
   /* Editor autocomplete — restrained; avoid saturated fill on single-item lists. */
   --editor-ac-radius: 2px;

@@ -572,8 +572,14 @@
    The link control sits under a version in Version history too. */
 /* Wide enough for a deployed address whole. Named with the prompt's own wrap,
    or dialogs-aliases.css, loaded after this, keeps every prompt at 24rem. */
+/* Wide enough for a whole address beside Open, Copy and the revoke icon. */
 .share-window-wrap.jar-prompt-dialog-wrap .jar-dialog__card.share-window__card {
-  width: min(30rem, calc(100vw - 2rem));
+  width: min(33rem, calc(100vw - 2rem));
+}
+
+/* Publish holds a short form, no address: narrower, or its fields run long and empty. */
+.publish-window-wrap.share-window-wrap.jar-prompt-dialog-wrap .jar-dialog__card.share-window__card {
+  width: min(var(--publish-window), calc(100vw - 2rem));
 }
 
 .share-window {
@@ -659,15 +665,6 @@
   text-wrap: pretty;
 }
 
-/* Taller than the title's line, it takes no more room than the line: the
-   words stay under the title. */
-.share-window .share-access__revoke {
-  grid-area: action;
-  width: auto;
-  margin-block: calc(-1 * var(--share-gap-xs));
-  padding-inline: var(--share-gap-sm);
-}
-
 /* The slot: one control, one height. */
 .share-window .share-slot {
   height: var(--share-control);
@@ -735,7 +732,8 @@
 }
 
 .share-link__open,
-.share-link__copy {
+.share-link__copy,
+.share-link__revoke {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -748,7 +746,8 @@
   transition: background var(--transition), color var(--transition);
 }
 
-.share-link__open {
+.share-link__open,
+.share-link__revoke {
   width: var(--share-control);
   background: transparent;
   color: var(--muted-high);
@@ -765,7 +764,8 @@
 }
 
 .share-link__open .share-glyph,
-.share-link__copy .share-glyph {
+.share-link__copy .share-glyph,
+.share-link__revoke .share-glyph {
   width: var(--share-glyph-sm);
   height: var(--share-glyph-sm);
 }
@@ -774,8 +774,19 @@
   color: var(--share-done-fg);
 }
 
+/* The invitation link: the same control, in the collaborators' purple. */
+.share-link.is-collab .share-link__copy {
+  background: var(--share-collab-copy-bg);
+  color: var(--share-collab-fg);
+}
+
+.share-link.is-collab .share-link__copy.is-copied {
+  color: var(--share-done-fg);
+}
+
 .share-link__open:focus-visible,
-.share-link__copy:focus-visible {
+.share-link__copy:focus-visible,
+.share-link__revoke:focus-visible {
   outline: 2px solid var(--accent-mid);
   outline-offset: -2px;
 }
@@ -790,7 +801,11 @@
     background: var(--share-copy-bg-hover);
   }
 
-  .share-window .share-access__revoke:hover {
+  .share-link.is-collab .share-link__copy:hover {
+    background: var(--share-collab-copy-bg-hover);
+  }
+
+  .share-link__revoke:hover {
     background: var(--share-danger-wash);
     color: var(--ide-status-error);
   }
@@ -918,6 +933,476 @@
 
   .share-version .share-version__revoke:hover::before {
     background: var(--share-danger-wash);
+  }
+}
+
+/* People (docs/PERSIST.md §5.13). The invite field is the link's joined
+   control turned to input: the field, then Invite, one height. */
+.share-invite {
+  display: flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  height: var(--share-control);
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--muted-lower);
+  border-radius: var(--radius-md);
+  background: var(--base-lowest);
+  overflow: hidden;
+}
+
+.share-invite:has(.share-invite__field:focus-visible) {
+  box-shadow: var(--focus-ring);
+}
+
+.share-invite__field {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding-inline: var(--share-field-pad);
+  border: 0;
+  background: transparent;
+  color: var(--base-highest);
+  font: inherit;
+  font-size: 0.75rem;
+  outline: none;
+}
+
+.share-invite__field::placeholder {
+  color: var(--muted-high);
+}
+
+.share-invite__go {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--share-gap-xs);
+  min-width: var(--share-copy-w);
+  margin: 0;
+  padding-inline: var(--share-field-pad);
+  border: 0;
+  border-left: 1px solid var(--muted-lower);
+  background: var(--share-collab-copy-bg);
+  color: var(--share-collab-fg);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 560;
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+.share-invite__go .share-glyph {
+  width: var(--share-glyph-sm);
+  height: var(--share-glyph-sm);
+}
+
+.share-invite__go:focus-visible {
+  outline: 2px solid var(--collab-mid);
+  outline-offset: -2px;
+}
+
+/* Collaborators: a part of its own, so the window reads as two. The same mark,
+   title and words as the readers' state at the top, in purple. */
+.share-collab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pad-inline);
+  margin-top: var(--share-gap-sm);
+  padding-top: var(--share-section-gap);
+  border-top: 1px solid var(--muted-lower);
+}
+
+.share-access--collab .share-access__mark {
+  background: var(--share-collab-bg);
+  color: var(--share-collab-fg);
+}
+
+/* The ways in, under one heading, each under a thin rule that says what it is. */
+.share-invite-via {
+  display: flex;
+  flex-direction: column;
+  gap: var(--share-gap-sm);
+  margin-top: var(--share-gap-xs);
+}
+
+.share-invite-via__title {
+  margin: 0;
+  color: var(--base-higher);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.share-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--share-gap-sm);
+  margin: 0;
+  color: var(--muted-high);
+  font-size: 0.68rem;
+  line-height: 1.4;
+}
+
+.share-divider::before,
+.share-divider::after {
+  content: '';
+  flex: 1 1 0;
+  border-top: 1px solid var(--muted-lower);
+}
+
+.share-divider__text {
+  flex: 0 0 auto;
+}
+
+/* The second way in stands apart from the first: room above its rule. */
+.share-divider ~ .share-divider {
+  margin-top: var(--share-gap-sm);
+}
+
+.share-invite-via__words {
+  margin: 0;
+  color: var(--muted-high);
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+/* Before there is one: Copy link as the readers' is, thinner, quieter, purple. */
+.share-window .share-slot.share-slot--collab {
+  height: var(--share-collab-slot);
+  border: 0;
+  background: var(--share-collab-copy-bg);
+  color: var(--share-collab-fg);
+  font-size: 0.75rem;
+  font-weight: 560;
+  box-shadow: none;
+}
+
+/* A person: the same row as a link to one version, their handle where its time is. */
+.share-person {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--share-gap-sm);
+  min-height: var(--share-control);
+  padding-inline: var(--share-gap-sm);
+  border-radius: var(--radius-md);
+}
+
+.share-person__mark {
+  width: var(--share-glyph-sm);
+  height: var(--share-glyph-sm);
+  color: var(--muted-high);
+}
+
+.share-person__text {
+  display: flex;
+  align-items: baseline;
+  gap: var(--share-gap-sm);
+  min-width: 0;
+}
+
+.share-person__handle {
+  overflow: hidden;
+  color: var(--base-highest);
+  font-size: 0.78rem;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share-person__role {
+  flex: 0 0 auto;
+  color: var(--muted-high);
+  font-size: 0.72rem;
+}
+
+.share-person .share-icon-btn {
+  color: var(--muted-high);
+}
+
+.share-window .share-person__leave {
+  width: auto;
+  padding-inline: var(--share-gap-sm);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .share-invite__go:hover {
+    background: var(--share-collab-copy-bg-hover);
+  }
+
+  .share-window .share-slot.share-slot--collab:hover {
+    background: var(--share-collab-copy-bg-hover);
+  }
+
+  .share-person:hover {
+    background: var(--menu-item-hover-wash);
+  }
+
+  .share-person .share-person__remove:hover,
+  .share-window .share-person__leave:hover {
+    color: var(--ide-status-error);
+  }
+
+  .share-person .share-person__remove:hover::before,
+  .share-window .share-person__leave:hover {
+    background: var(--share-danger-wash);
+  }
+}
+
+/* Publish… (docs/MARKETPLACE.md §3). The circle that explains publishing sits
+   right after the title's words, Settings' own circle at the title's size. */
+.publish-window__titlebar {
+  display: flex;
+  align-items: center;
+  gap: var(--share-gap-xs);
+}
+
+.publish-window__heading {
+  min-width: 0;
+}
+
+.jar-setting-info.publish-help {
+  width: var(--publish-help);
+  height: var(--publish-help);
+  border-radius: var(--radius-pill);
+}
+
+.jar-setting-info.publish-help svg {
+  width: var(--share-glyph-sm);
+  height: var(--share-glyph-sm);
+}
+
+.publish-window__looking,
+.publish-window__signed-out {
+  margin: 0;
+  color: var(--muted-high);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+/* How a listing stands: a label in its level's colour, then a sentence. The
+   sentence wraps beside the label, never under it. */
+.publish-state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pad-inline);
+}
+
+.publish-standing {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  /* The label and a line of the sentence are one height, so their tops align
+     them; a baseline grid aligned on the label's glyph and drew it high. */
+  align-items: start;
+  column-gap: var(--share-gap-sm);
+  margin: 0;
+}
+
+.publish-standing__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--share-gap-xs);
+  padding: var(--publish-label-pad-y) var(--publish-label-pad-x);
+  border-radius: var(--radius-pill);
+  background: var(--share-mark-bg);
+  color: var(--base-higher);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: var(--publish-label-line);
+  white-space: nowrap;
+}
+
+.publish-standing__label .share-glyph {
+  width: var(--share-glyph-sm);
+  height: var(--share-glyph-sm);
+}
+
+.publish-standing[data-state="checked"] .publish-standing__label {
+  background: var(--publish-checked-bg);
+  color: var(--ide-status-clean);
+}
+
+.publish-standing[data-state="types"] .publish-standing__label {
+  background: var(--publish-types-bg);
+  color: var(--ide-status-warning);
+}
+
+.publish-standing[data-state="failed"] .publish-standing__label {
+  background: var(--share-mark-bad-bg);
+  color: var(--ide-status-error);
+}
+
+.publish-standing__words {
+  color: var(--base-higher);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  /* The first line centred on the label; the rest at the sentence's own leading. */
+  padding-top: var(--publish-words-nudge);
+  text-wrap: pretty;
+}
+
+/* A verdict's reasons, under what they explain: where, then what, one to a line. */
+.publish-why {
+  display: flex;
+  flex-direction: column;
+  gap: var(--share-gap-xs);
+}
+
+.publish-why__title {
+  margin: 0;
+  color: var(--base-higher);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.publish-reasons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--share-gap-xs);
+  margin: 0;
+  padding: var(--share-gap-sm) var(--share-field-pad);
+  border: 1px solid var(--muted-lower);
+  border-radius: var(--radius-md);
+  background: var(--base-lowest);
+  list-style: none;
+}
+
+.publish-reasons__item {
+  display: flex;
+  flex-direction: column;
+  color: var(--base-highest);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.publish-reasons__where {
+  color: var(--muted-high);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+}
+
+.publish-reasons__more {
+  color: var(--muted-high);
+  font-size: 0.72rem;
+}
+
+/* The listing's words. Under how it stands, a hairline between the two, as the
+   Share window's parts are; not published, the window opens on them. */
+.publish-state + .publish-words {
+  margin-top: var(--share-gap-sm);
+  padding-top: var(--share-section-gap);
+  border-top: 1px solid var(--muted-lower);
+}
+
+.publish-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pad-inline);
+  margin: 0;
+}
+
+.publish-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--share-gap-xs);
+}
+
+.publish-field__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.publish-field__label {
+  color: var(--base-higher);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* "(comma-separated)" after Tags: part of the label, quieter than it. */
+.publish-field__note {
+  color: var(--muted-high);
+  font-weight: 450;
+}
+
+.publish-field__count {
+  color: var(--muted-high);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.publish-field__count.is-over {
+  color: var(--ide-status-error);
+}
+
+.publish-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--share-control);
+  margin: 0;
+  padding-inline: var(--share-field-pad);
+  border: 1px solid var(--muted-lower);
+  border-radius: var(--radius-md);
+  background: var(--base-lowest);
+  color: var(--base-highest);
+  font: inherit;
+  font-size: 0.8rem;
+  outline: none;
+}
+
+.publish-textarea {
+  padding-block: var(--share-gap-sm);
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.publish-input:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+/* What Publish sends at the start, Publish at the end. */
+.publish-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--share-gap-sm);
+}
+
+.publish-actions__files {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--share-gap-xs);
+  color: var(--muted-high);
+  font-size: 0.75rem;
+}
+
+.publish-actions__files .share-glyph {
+  width: var(--share-glyph-sm);
+  height: var(--share-glyph-sm);
+}
+
+.publish-actions__go {
+  margin-left: auto;
+}
+
+.share-window .publish-actions .jar-prompt-dialog__btn {
+  width: auto;
+  height: var(--share-control);
+  padding-inline: var(--share-section-gap);
+}
+
+/* Unpublish ends the line that says how the listing stands, at the label's height. */
+.share-window .publish-standing .publish-standing__unpublish {
+  width: auto;
+  height: calc(var(--publish-label-line) + 2 * var(--publish-label-pad-y));
+  padding-inline: var(--share-gap-sm);
+  font-size: 0.75rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .share-window .publish-standing .publish-standing__unpublish:hover {
+    background: var(--share-danger-wash);
+    color: var(--ide-status-error);
   }
 }
 

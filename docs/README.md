@@ -16,6 +16,7 @@ Agent rules and commands: [`AGENTS.md`](../AGENTS.md), [`.cursor/rules/`](../.cu
 | [ORCA.md](ORCA.md) | Proof search — what it is, the 32.1%, how to run it |
 | [HARPOON.md](HARPOON.md) | Proving surface — states, invariants, how to change it |
 | [edit-history.md](edit-history.md) | Undo/redo contract, and the budgets that keep the stack persistable |
+| [MARKETPLACE.md](MARKETPLACE.md) | Publishing and verification (plan phase 06). §1 the verdict: Checked, Types only, Failed, what each means, and why Beluga's own termination check is not enough for Checked |
 | [PERSIST.md](PERSIST.md) | ⭐ **Read before storing anything.** Where everything BelJar remembers lives: one store, the settings and device tables, projects on opaque ids, concurrency, and sync against a reference server |
 
 ## Open plans

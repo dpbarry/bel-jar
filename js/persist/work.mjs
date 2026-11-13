@@ -125,9 +125,13 @@ function normalizeSession(raw) {
 }
 
 /**
- * A project's meta record: { name, createdAt, owner }. `owner` is the account
- * it belongs to, or null for a project that lives only on this device (the
- * sign-in claim flow and shared computers read it).
+ * A project's meta record: { name, createdAt, owner, sharedBy }. `owner` is the
+ * account whose sync carries it on this device, or null for a project that lives
+ * only on this device (the sign-in claim flow and shared computers read it).
+ * `sharedBy` is the GitHub handle of the person whose project it is, when it is
+ * someone else's shared with that account (docs/PERSIST.md §5.13), else null;
+ * sync keeps it as the server says. A record without it reads as null, so a page
+ * from before it reads a shared project as its own until the next round.
  */
 function normalizeMeta(pid, raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -136,11 +140,14 @@ function normalizeMeta(pid, raw) {
     name: cleanName(raw.name),
     createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0,
     owner: typeof raw.owner === 'string' && raw.owner ? raw.owner : null,
+    sharedBy: typeof raw.sharedBy === 'string' && raw.sharedBy ? raw.sharedBy : null,
   };
 }
 
 function metaRecord(meta) {
-  return { name: meta.name, createdAt: meta.createdAt, owner: meta.owner };
+  const rec = { name: meta.name, createdAt: meta.createdAt, owner: meta.owner };
+  if (meta.sharedBy) rec.sharedBy = meta.sharedBy;
+  return rec;
 }
 
 /**
@@ -182,6 +189,8 @@ function normalizeTombstones(raw) {
       pending: typeof t.pending === 'string' && t.pending ? t.pending : null,
       at: typeof t.at === 'number' ? t.at : 0,
       name: typeof t.name === 'string' ? t.name : '',
+      // Someone else's project, shared with the account: deleting it here is leaving it.
+      shared: t.shared === true,
     };
   }
   return out;
@@ -588,6 +597,40 @@ export function createWork(opts) {
     return true;
   }
 
+  /** Whose project it is, when it is shared with the account (sync sets it from the server's list). */
+  function setSharedBy(pid, handle) {
+    const meta = normalizeMeta(pid, store.get(metaKey(pid)));
+    const next = typeof handle === 'string' && handle ? handle : null;
+    if (!meta || meta.sharedBy === next) return true;
+    meta.sharedBy = next;
+    return put(metaKey(pid), metaRecord(meta)).ok;
+  }
+
+  /**
+   * A new project with everything `pid` holds now (its files and their texts,
+   * folders, suites, name), as the account's own: what sync keeps when a project
+   * shared with the account is no longer reachable but had changes here. The new
+   * id, or null when storage refused it.
+   */
+  function copyProject(pid, opts) {
+    const o = opts || {};
+    const meta = normalizeMeta(pid, store.get(metaKey(pid)));
+    if (!meta) return null;
+    const tree = peekTree(pid);
+    const copy = newId('p', (id) => store.keys(projectPrefix(id)).length > 0);
+    const project = {
+      name: o.name || meta.name,
+      createdAt: now(),
+      files: tree.files.map((f) => ({ id: f.id, path: f.name, text: getText(f.id, pid) })),
+      folders: tree.folders,
+      suites: tree.suites,
+    };
+    if (applyProject(copy, project, { owner: o.owner || meta.owner })) return copy;
+    store.removeAll(projectPrefix(copy));
+    store.remove(metaKey(copy));
+    return null;
+  }
+
   /** Rename touches this project's record and nothing else. */
   function renameProject(pid, name) {
     const meta = normalizeMeta(pid, store.get(metaKey(pid)));
@@ -633,6 +676,7 @@ export function createWork(opts) {
         pending: synced.pending && typeof synced.pending.id === 'string' ? synced.pending.id : null,
         at: now(),
         name: list[idx].name,
+        shared: !!list[idx].sharedBy,
       };
       if (!writeTombstones(tombs).ok) return null;
     }
@@ -873,6 +917,7 @@ export function createWork(opts) {
       name: cleanName(next.name),
       createdAt: next.createdAt || (before ? before.createdAt : at),
       owner: before ? before.owner : (o.owner || null),
+      sharedBy: before ? before.sharedBy : (o.sharedBy || null),
     };
     if (!before || before.name !== meta.name || before.createdAt !== meta.createdAt) {
       if (!store.applyRemote(metaKey(pid), metaRecord(meta), at).ok) return false;
@@ -960,6 +1005,8 @@ export function createWork(opts) {
     setActiveProject,
     createProject,
     renameProject,
+    setSharedBy,
+    copyProject,
     deleteProject,
     // tree
     peekTree,

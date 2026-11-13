@@ -45,7 +45,8 @@ try {
   // 179: Version History (not bindable) and the three case commands (bindable), 2026-10-05.
   // 180: Pad square brackets (set.pad-brackets, bindable, in the palette), 2026-10-16.
   // 181: Share Project… (project.share, in the palette, not bindable), 2026-11-01.
-  check(reg.total === 181, `registry holds 181 commands (got ${reg.total})`);
+  // 182: Publish Project… (project.publish, in the palette, not bindable), 2026-11-12.
+  check(reg.total === 182, `registry holds 182 commands (got ${reg.total})`);
   check(reg.unwired.length === 0, 'every palette command has behaviour attached', reg.unwired.join(', '));
   check(reg.chordedUnwired.length === 0,
     'every command that ships a chord has behaviour behind it', reg.chordedUnwired.join(', '));

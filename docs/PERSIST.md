@@ -787,8 +787,11 @@ the notifications (`signInFailure`; `tests/test-account.mjs` reads every step ou
   both servers by `quotaRules` in the protocol suite (small limits), on the page by
   `tests/test-sync-refused.mjs`; 0005's count of what was already there by
   `tests/test-server-migrations.mjs`.
-- **Version history and restore** (plan v6 c6, `js/ui/version-history.mjs`; Project > Version
-  history, and the palette, signed in on one of the account's projects only). A floating window:
+- **Version history and restore** (plan v6 c6, `js/ui/version-history.mjs`; the link in the edit
+  history's head, where its count of steps was (Dean 2026-11-05: this session's steps and the
+  project's versions one look apart), Project > Version history, which stays because the edit
+  history is empty until a session's first edit, and the palette; signed in on one of the
+  account's projects only, and signed out the edit history's head is its title alone). A floating window:
   the versions down the left, newest first, a page of 50 at a time, under their days, each saying
   its time alone, to the second (seconds on every row, :00 too, Dean 2026-11-04: a list where some
   had them read as uneven; "Current" on the newest, "Deleted" on a deletion); the one before the
@@ -1198,6 +1201,112 @@ link), the Worker's own read over HTTP (`tests/test-sync-worker.mjs`: headers, 4
 else), `tests/test-share-page.mjs` (the bundle, the highlight, the outline, the words),
 `tests/test-routes.mjs`, and in Chrome `scratch/probes/probe-share.mjs`: two browsers, a link made,
 read signed out, followed after an edit, a version link, Open in BelJar, revoked.
+
+### 5.13 Collaborators (plan 05, s5; decided by Dean and built 2026-11-12)
+
+A project can have **collaborators**: other BelJar accounts, invited by GitHub handle, who edit
+it as its owner does. To the sync engine two accounts on one project are two devices: each
+edits its copy, each round merges file by file (§5.3), and the same lines changed in two places
+ask, from the strip, keeping both (§4.4). Nothing is live: a collaborator's change arrives with
+the next round, as one from the owner's other laptop does. Live presence is plan 07.
+
+**Decided (Dean, 2026-11-12): texts stay with the owner.** A shared project's texts are kept in its
+owner's pool, and a collaborator's push writes there; their quota is the owner's. Nothing that
+exists moves. Deleting an account first offers, for each project it shares, to hand it to a
+collaborator: the texts are copied into theirs, and the project becomes theirs.
+
+**Decided (Dean, 2026-11-12, all as proposed).** Each with its reason; the plan had said viewer and editor.
+
+1. **One role: editor.** Reading is what a link already does (§5.12), signed in or not. A viewer
+   role would add a read-only editor to build and keep right, for nothing a link does not give.
+2. **Invite any GitHub handle.** If the handle has never signed in to BelJar, the invitation waits
+   and the project appears the first time they do. A class can be invited before term.
+3. **No accepting.** The project appears on their home, marked "Shared by @owner", and opens like
+   their own. Nothing to click through first; anyone who does not want it can Leave it (row
+   menu).
+4. **The owner manages people; collaborators manage work.** A collaborator edits, sees Version
+   history, restores, and makes links. Only the owner invites, removes someone, and deletes the
+   project. Renaming is the content's, so anyone.
+5. **Removed or left: gone from that account.** The project leaves their home and their browser at
+   the next round, as a project deleted on another device does. What they wrote stays in the
+   project. Before leaving, Make a copy (Project menu) keeps their own.
+6. **The owner deletes the project: it is deleted for everyone,** as on the owner's own devices.
+7. **At most 10 people on a project,** owner included (`MEMBER_LIMIT`), so a bug cannot invite a
+   school.
+8. **No notice.** The project appears on their home; the bell stays for what finished or failed
+   while you were elsewhere (plan 04). The person who invites them will usually say so.
+9. **An invite link** (Dean's addition). Beside "Invite by GitHub handle", the owner can make one
+   link that adds whoever opens it signed in as a collaborator, and opens the project. Signed
+   out, it says to sign in, and signing in comes back to it. One per project, revocable at once,
+   like a share link (`/j/` and 22 characters); it counts against the 10 like everyone else.
+
+**The server** (migration `0007_members.sql`, additive). `members (project, account, invited_at,
+invited_by)` keyed by `(project, account)`, and `invites (project, handle, invited_at, invited_by)`
+for a handle not yet seen, turned into a member row at that handle's first sign-in. Every check that
+says `p.owner === account` (about ten, `server/sync-store.mjs`; the same in the reference server)
+becomes "owner, or member". Texts are read and written under `p.owner`, not the asking account.
+`heads()` lists the projects the account owns and those it is a member of, each with
+`{ owner: handle }` when it is not the account's own. New on the wire:
+
+- `members(pid)` → `{ owner: handle, members: [{ handle, since }], invited: [{ handle, since }] }`.
+- `invite(pid, handle)` → `{ ok: true }` or `{ ok: false, error }`: `not-found`, `forbidden` (not
+  the owner), `too-many`, `self`. Asking twice answers the one there is.
+- `uninvite(pid, handle)` → `{ ok: true }`, the owner removing someone; `leave(pid)` → `{ ok: true }`,
+  a collaborator removing themselves.
+- `inviteLink(pid)` → `{ ok: true, id }` (the owner's, made on first ask, the same one after);
+  `revokeInviteLink(pid)` → `{ ok: true }`; `join(id)` → `{ ok: true, pid }` or `{ ok: false, error }`
+  (`not-found`: no such link, or revoked; `too-many`). Joining a project you are on, or own,
+  answers its id. Table `join_links (id, project, created_at)`, one row per project.
+- A pending handle becomes a member the next time that account asks for its heads, so nothing
+  extra runs at sign-in.
+- Account deletion: the account's member rows go; for each project it owns that has members, the
+  page offers a hand-over first (`handOver(pid, handle)`: copies the texts the project's versions
+  name into the new owner's pool, then moves `owner`), and what is not handed over is deleted as now.
+
+**On the device (built 2026-11-12).** A project's `owner` keeps its meaning, the account whose
+sync carries it on this device, so the engine needs no new notion: a shared project pulled into a
+collaborator's browser is owned there by the collaborator's account, with `sharedBy` (the owner's
+handle) in its meta record, which sync keeps as the server's list says (`heads()` gives `owner`).
+- **Losing access.** A project shared with you that the server no longer shows (removed, or the
+  owner deleted it) goes from this browser at the next round, with a notice, "Removed Thesis: You
+  are no longer on it". If it had changes here that never reached the cloud, they are kept, in a
+  new project of your own ("Kept your changes to Thesis"): an edit is never lost to a removal.
+- **Deleting it here is leaving it.** Its tombstone says it was shared (`shared: true`), and the
+  round that settles it calls `leave`, never `remove`. Home's row menu says Leave… for it, with a
+  confirm; the editor's Delete project submenu leaves it out.
+- **Home** says "Shared by @handle" on its row, quieter than the name.
+- **Share…** is two parts (redrawn on Dean's word, 12 November: the split has to be seen), each
+  under its own round mark: who can read (blue), then **Collaborators** (purple), with everyone on
+  it, Remove beside each in the owner's view and Leave on your own row in a collaborator's. For the
+  owner, "Invite via" and two thin rules broken by small words, **GitHub handle** (the field, with
+  Invite) and **Invitation link** (before one exists, a thinner, quieter purple Copy link that makes
+  and copies it; then the same joined control as the reading link: address, Copy and the revoke
+  icon, in purple, without Open). Every link is revoked from that icon, the reading link's too (the
+  text Revoke is gone), and every control ends at one edge; the window is 33rem, so a whole
+  address fits beside Open, Copy and the icon. With others on it and no link, the top says "Only the
+  people on it", since "Only you" would not be true. All of it is on the kit page in both themes.
+- **The invite link** is `/j/<id>`: the Worker answers it with a redirect to home's `?join=<id>`
+  (`index.html?join=` on a static server; Routes owns both, `joinUrl`, `joinOf`). Signed in, home
+  joins and waits for the project as it does for `?open=`, then opens it; signed out, the sign-in
+  box says "Sign in with GitHub to join the project you were invited to", and signing in comes back
+  to the address.
+- **Delete account** asks first, for each project you own that has people on it, whether to give it
+  to one of them ("Give to @handle", or "Delete it"); closing the question deletes nothing.
+
+**Privacy** (`privacy.html`, held by `tests/test-privacy-page.mjs`): collaborators see each other's
+GitHub handles; what a collaborator writes is kept with the project, in its owner's account, and
+stays when they leave; how to remove someone or leave.
+
+**Tests.** `memberRules` in the protocol suite on both servers (a member reads and writes, a
+stranger sees nothing, texts land in the owner's pool, only the owner manages people, a waiting
+handle becomes a member, the invite link, the hand-over, deletion takes the people with it); the
+engine's collaborator scenarios (`tests/test-sync-engine.mjs`); the simulator, one run in four of
+two accounts on shared projects, converging on every seed; the kit (`npm run probe:kit`); and the
+two-browser probe, `node scratch/probes/probe-collab.mjs` (an invitation before sign-up, an edit
+each way, Leave, the invite link signed in and signed out, a removal).
+
+⛔ Migration `0007_members.sql` is applied to the live database (`npx wrangler d1 migrations apply
+DB --remote`) BEFORE the push that needs it, as every migration is.
 
 ## 6. Stages
 

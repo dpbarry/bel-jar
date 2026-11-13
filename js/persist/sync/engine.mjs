@@ -138,7 +138,8 @@ function readHeads(raw) {
   const out = [];
   for (const h of raw) {
     if (!h || typeof h.id !== 'string' || !h.id || !Number.isInteger(h.version) || h.version < 1) continue;
-    out.push({ id: h.id, version: h.version, deleted: h.deleted === true });
+    // `owner`: someone else's project the account is on (docs/PERSIST.md §5.13), by handle.
+    out.push({ id: h.id, version: h.version, deleted: h.deleted === true, sharedBy: typeof h.owner === 'string' && h.owner ? h.owner : null });
   }
   return out;
 }
@@ -174,6 +175,10 @@ export function createSyncEngine(opts) {
   const applyProject = (pid, next, o) => own(() => work.applyProject(pid, next, o));
   const forgetProject = (pid) => own(() => work.forgetProject(pid));
   const dropTombstone = (pid) => own(() => work.dropTombstone(pid));
+  const setSharedBy = (pid, handle) => own(() => work.setSharedBy(pid, handle));
+  const copyProject = (pid, o) => own(() => work.copyProject(pid, o));
+  // Whose each project is, as the last list said: a download takes it from here.
+  const sharing = new Map();
   const removeConflict = (fid, pid) => own(() => work.removeConflict(fid, pid));
 
   /** The project moved while the engine waited: this pass is void, and starts again. */
@@ -495,7 +500,7 @@ export function createSyncEngine(opts) {
       folders: theirs.folders,
       suites: theirs.suites,
     };
-    if (!applyProject(pid, project, { owner: account })) throw storageFailure('a downloaded project');
+    if (!applyProject(pid, project, { owner: account, sharedBy: sharing.get(pid) || null })) throw storageFailure('a downloaded project');
     writeRecord(pid, { version: head.version, manifest: theirs, pending: null });
     return { status: 'downloaded' };
   }
@@ -600,6 +605,12 @@ export function createSyncEngine(opts) {
   }
 
   async function settleTombstone(pid, tomb, head) {
+    // Someone else's project, deleted here: this account leaves it (§5.13).
+    if (tomb.shared) {
+      if (head) await call('leave', pid);
+      dropTombstone(pid);
+      return { status: 'left' };
+    }
     if (!head || head.deleted) {
       dropTombstone(pid);
       return { status: 'deleted' };
@@ -647,6 +658,23 @@ export function createSyncEngine(opts) {
       if (tomb && tomb.owner === account) return settleTombstone(pid, tomb, head);
       if (!head || head.deleted) return { status: 'absent' };
       return download(pid, head);
+    }
+    if (!head && local.meta.sharedBy) {
+      // Someone else's project this account is no longer on (removed, or the
+      // project deleted). Unchanged here, it goes; changed here, the changes are
+      // kept, in a copy of the account's own: an edit is never lost to a removal.
+      const synced = rec && rec.version ? rec : null;
+      const changed = !synced || !sameManifest(local.manifest, synced.manifest) || local.conflicted.size > 0;
+      if (!unchangedSince(pid, local)) return moved(pid, 'leave');
+      if (changed) {
+        const copy = copyProject(pid, { owner: account });
+        if (!copy) throw storageFailure('a copy of a project you are no longer on');
+        notify({ kind: 'project-copied', pid: copy, project: local.meta.name });
+      } else {
+        notify({ kind: 'project-gone', pid, project: local.meta.name });
+      }
+      forgetProject(pid);
+      return { status: 'gone' };
     }
     if (!head) {
       // The server never had it, or no longer has it: all of it goes up.
@@ -699,6 +727,13 @@ export function createSyncEngine(opts) {
     const list = readList(await call('heads', { settings: true }));
     const heads = list.heads;
     const byId = new Map(heads.map((h) => [h.id, h]));
+    // Whose each project is: kept on the projects here, and for the downloads to come.
+    sharing.clear();
+    for (const h of heads) {
+      sharing.set(h.id, h.sharedBy);
+      const here = work.getProject(h.id);
+      if (here && here.owner === account && (here.sharedBy || null) !== h.sharedBy) setSharedBy(h.id, h.sharedBy);
+    }
     const ids = new Set();
     for (const p of work.allProjects()) if (p.owner === account) ids.add(p.id);
     const tombs = work.readTombstones();

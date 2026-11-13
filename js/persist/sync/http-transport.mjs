@@ -24,9 +24,10 @@
  * gone. A browser lets such requests carry 64 KB between them; the caller keeps
  * under that.
  */
+import { TRANSPORT_METHODS } from './protocol.mjs';
 
-const METHODS = ['heads', 'head', 'blobs', 'missing', 'putBlobs', 'commit', 'remove', 'settings', 'commitSettings', 'versions', 'version',
-  'shares', 'share', 'unshare'];
+
+const METHODS = TRANSPORT_METHODS;
 
 /** How long a call may take. Texts travel in two of them, and a slow link needs the room. */
 export const TIMEOUT_MS = 30000;

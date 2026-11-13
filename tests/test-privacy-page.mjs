@@ -40,6 +40,11 @@ const SAYS = {
   ended_sessions: ['keeps why under that fingerprint'],
   usage: ['counts how many projects you have and how much text you have stored'],
   shares: ['for each link you make', 'until you revoke it', 'anyone with a link you make can read what it shows', 'your GitHub handle'],
+  members: ['for each project you share with people, who is on it', 'kept with the project, in its owner’s account', 'can read and change the project'],
+  invites: ['a GitHub handle you invited who has not signed in yet'],
+  join_links: ['your invite link'],
+  listings: ['for a project you publish, its title, summary and tags', 'until you unpublish it'],
+  submissions: ['when you send a version of a project to be checked', 'and the result'],
   [DELETION_RECORD]: ['A note that the account is being deleted, holding only its random number'],
 };
 const sql = fs.readdirSync(path.join(root, 'server', 'migrations')).filter((f) => f.endsWith('.sql')).sort()

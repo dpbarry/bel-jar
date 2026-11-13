@@ -735,4 +735,65 @@ function world() {
   expect(a.work.resumeFor('u_other').project === '' && a.work.resumeFor('u_dean') === null, 'another account signing in gets its own');
 }
 
-console.log(`OK sync engine (${n} checks: push, pull, merge, conflict, deletes both ways, owners, lost answers, offline, damage, moving targets, an open editor, settings, ask about every file, kept on sign-out, offline changes and the cloud's version, signing out and back)`);
+// ── collaborators: two accounts on one project (docs/PERSIST.md §5.13) ───────
+{
+  const handles = { u_dean: 'dean', u_other: 'other' };
+  const server = createMemoryServer({
+    hash: syncHash,
+    handleOf: (a) => handles[a] || null,
+    accountOf: (h) => Object.keys(handles).find((a) => handles[a] === h) || null,
+  });
+  const mine = makeDevice(server, { name: 'Dean', account: 'u_dean' });
+  const theirs = makeDevice(server, { name: 'Other', account: 'u_other' });
+  const pid = mine.work.projectId();
+  const main = fileId(mine.work, pid, 'main.bel');
+  mine.work.setText(main, 'one\ntwo\nthree\n', pid);
+  await mine.engine.syncAll();
+  expect((await server.transport('u_dean').invite(pid, 'other')).ok, 'the owner invites a collaborator');
+
+  let res = await theirs.engine.syncAll();
+  const there = theirs.work.getProject(pid);
+  expect(statusOf(res, pid) === 'downloaded' && there.owner === 'u_other' && there.sharedBy === 'dean',
+    `the project comes down to the collaborator, carried by their account's sync, saying whose it is (${JSON.stringify(there)})`);
+  expect(!mine.work.getProject(pid).sharedBy, "on the owner's device it is simply theirs");
+
+  theirs.work.setText(main, 'one\ntwo\nTHREE\n', pid);
+  res = await theirs.engine.syncAll();
+  expect(statusOf(res, pid) === 'pushed', 'the collaborator edits and it goes up');
+  mine.work.setText(main, 'ONE\ntwo\nthree\n', pid);
+  await mine.engine.syncAll();
+  await theirs.engine.syncAll();
+  expect(mine.work.getText(main, pid) === 'ONE\ntwo\nTHREE\n' && theirs.work.getText(main, pid) === 'ONE\ntwo\nTHREE\n',
+    'edits from both accounts merge as two devices\' do');
+
+  // Removed with nothing changed here: it goes, and says so.
+  await server.transport('u_dean').uninvite(pid, 'other');
+  res = await theirs.engine.syncAll();
+  expect(statusOf(res, pid) === 'gone' && !theirs.work.getProject(pid), 'removed, the project leaves the collaborator\'s browser');
+  expect(theirs.notices.some((x) => x.kind === 'project-gone' && x.pid === pid), 'with a notice that they are no longer on it');
+  expect(server.history(pid).versions.length >= 3 && !server.history(pid).versions.some((v) => v.deleted), 'and nothing happens to the project itself');
+
+  // Removed with changes here: they are kept, in a copy of their own.
+  await server.transport('u_dean').invite(pid, 'other');
+  await theirs.engine.syncAll();
+  theirs.work.setText(main, 'mine alone\n', pid);
+  await server.transport('u_dean').uninvite(pid, 'other');
+  res = await theirs.engine.syncAll();
+  const copied = theirs.notices.find((x) => x.kind === 'project-copied');
+  const copy = copied && theirs.work.getProject(copied.pid);
+  expect(statusOf(res, pid) === 'gone' && !theirs.work.getProject(pid) && copy && copy.owner === 'u_other' && !copy.sharedBy
+    && theirs.work.readTree(copied.pid).files.some((f) => theirs.work.getText(f.id, copied.pid) === 'mine alone\n'),
+    'removed with changes made here, the changes are kept in a project of their own: an edit is never lost to a removal');
+  res = await theirs.engine.syncAll();
+  expect(statusOf(res, copied.pid) === 'pushed', 'and that copy is theirs to sync');
+
+  // Deleted here by a collaborator: they leave it, and the project stays.
+  await server.transport('u_dean').invite(pid, 'other');
+  await theirs.engine.syncAll();
+  expect(theirs.work.getProject(pid) && theirs.work.removeProject(pid), 'a collaborator deletes a shared project in their browser');
+  res = await theirs.engine.syncAll();
+  expect(statusOf(res, pid) === 'left' && !(await server.transport('u_other').heads()).some((h) => h.id === pid)
+    && !server.history(pid).versions.some((v) => v.deleted), 'which is leaving it: the project is untouched, and no longer theirs to see');
+}
+
+console.log(`OK sync engine (${n} checks: push, pull, merge, conflict, deletes both ways, owners, lost answers, offline, damage, moving targets, an open editor, settings, ask about every file, kept on sign-out, offline changes and the cloud's version, signing out and back, collaborators)`);

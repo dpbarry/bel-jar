@@ -307,6 +307,7 @@
     const base = short() ? "/" : "index.html";
     if (opts && opts.open) return base + query([["open", opts.open]]);
     if (opts && opts.copy) return base + query([["copy", opts.copy]]);
+    if (opts && opts.join) return base + query([["join", opts.join]]);
     return base + (startsOnLast() ? "?home" : "");
   }
   function editUrl(pid) {
@@ -317,6 +318,15 @@
   }
   function shareUrl(id, absolute) {
     const rel = short() ? "/s/" + encodeURIComponent(id) : "share.html" + query([["s", id]]);
+    if (!absolute) return rel;
+    try {
+      return new URL(rel, g.location && g.location.href ? g.location.href : "https://beljar.deanbarry.com/").href;
+    } catch (_) {
+      return rel;
+    }
+  }
+  function joinUrl(id, absolute) {
+    const rel = short() ? "/j/" + encodeURIComponent(id) : "index.html" + query([["join", id]]);
     if (!absolute) return rel;
     try {
       return new URL(rel, g.location && g.location.href ? g.location.href : "https://beljar.deanbarry.com/").href;
@@ -383,6 +393,11 @@
     const id = param(loc, "copy");
     return id && SHARE_ID.test(id) ? id : null;
   }
+  function joinOf(loc) {
+    if (pageOf(loc) !== "home") return null;
+    const id = param(loc, "join");
+    return id && SHARE_ID.test(id) ? id : null;
+  }
   function pendingOf(loc) {
     return pageOf(loc) === "home" ? projectParam(loc, "open") : null;
   }
@@ -418,12 +433,14 @@
     editUrl,
     privacyUrl,
     shareUrl,
+    joinUrl,
     signInUrl,
     pageOf,
     projectOf,
     pendingOf,
     shareOf,
     copyOf,
+    joinOf,
     go,
     settle,
     nameProject,
@@ -1494,11 +1511,14 @@
       id: pid,
       name: cleanName(raw.name),
       createdAt: typeof raw.createdAt === "number" ? raw.createdAt : 0,
-      owner: typeof raw.owner === "string" && raw.owner ? raw.owner : null
+      owner: typeof raw.owner === "string" && raw.owner ? raw.owner : null,
+      sharedBy: typeof raw.sharedBy === "string" && raw.sharedBy ? raw.sharedBy : null
     };
   }
   function metaRecord(meta) {
-    return { name: meta.name, createdAt: meta.createdAt, owner: meta.owner };
+    const rec = { name: meta.name, createdAt: meta.createdAt, owner: meta.owner };
+    if (meta.sharedBy) rec.sharedBy = meta.sharedBy;
+    return rec;
   }
   function normalizeConflict(raw) {
     if (!raw || typeof raw !== "object" || typeof raw.theirs !== "string" || typeof raw.mine !== "string") return null;
@@ -1524,7 +1544,9 @@
         owner: t.owner,
         pending: typeof t.pending === "string" && t.pending ? t.pending : null,
         at: typeof t.at === "number" ? t.at : 0,
-        name: typeof t.name === "string" ? t.name : ""
+        name: typeof t.name === "string" ? t.name : "",
+        // Someone else's project, shared with the account: deleting it here is leaving it.
+        shared: t.shared === true
       };
     }
     return out;
@@ -1671,9 +1693,9 @@
     }
     function removeAccountProjects(uid, keep) {
       if (!uid) return 0;
-      const open12 = pinned || device.get("activeProject");
-      const wasTheirs = peekProjects().some((p) => p.id === open12 && p.owner === uid);
-      setResume(String(uid), wasTheirs ? open12 : "");
+      const open13 = pinned || device.get("activeProject");
+      const wasTheirs = peekProjects().some((p) => p.id === open13 && p.owner === uid);
+      setResume(String(uid), wasTheirs ? open13 : "");
       let n = 0;
       for (const p of peekProjects()) {
         if (p.owner !== uid || keep && keep.has(p.id)) continue;
@@ -1796,6 +1818,31 @@
       noteOwner();
       return true;
     }
+    function setSharedBy(pid, handle) {
+      const meta = normalizeMeta(pid, store3.get(metaKey(pid)));
+      const next = typeof handle === "string" && handle ? handle : null;
+      if (!meta || meta.sharedBy === next) return true;
+      meta.sharedBy = next;
+      return put(metaKey(pid), metaRecord(meta)).ok;
+    }
+    function copyProject(pid, opts2) {
+      const o = opts2 || {};
+      const meta = normalizeMeta(pid, store3.get(metaKey(pid)));
+      if (!meta) return null;
+      const tree = peekTree(pid);
+      const copy = newId("p", (id) => store3.keys(projectPrefix(id)).length > 0);
+      const project = {
+        name: o.name || meta.name,
+        createdAt: now(),
+        files: tree.files.map((f) => ({ id: f.id, path: f.name, text: getText(f.id, pid) })),
+        folders: tree.folders,
+        suites: tree.suites
+      };
+      if (applyProject(copy, project, { owner: o.owner || meta.owner })) return copy;
+      store3.removeAll(projectPrefix(copy));
+      store3.remove(metaKey(copy));
+      return null;
+    }
     function renameProject(pid, name) {
       const meta = normalizeMeta(pid, store3.get(metaKey(pid)));
       if (!meta) return false;
@@ -1826,7 +1873,8 @@
           owner,
           pending: synced.pending && typeof synced.pending.id === "string" ? synced.pending.id : null,
           at: now(),
-          name: list3[idx].name
+          name: list3[idx].name,
+          shared: !!list3[idx].sharedBy
         };
         if (!writeTombstones(tombs).ok) return null;
       }
@@ -1992,7 +2040,8 @@
       const meta = {
         name: cleanName(next.name),
         createdAt: next.createdAt || (before ? before.createdAt : at),
-        owner: before ? before.owner : o.owner || null
+        owner: before ? before.owner : o.owner || null,
+        sharedBy: before ? before.sharedBy : o.sharedBy || null
       };
       if (!before || before.name !== meta.name || before.createdAt !== meta.createdAt) {
         if (!store3.applyRemote(metaKey(pid), metaRecord(meta), at).ok) return false;
@@ -2056,6 +2105,8 @@
       setActiveProject,
       createProject,
       renameProject,
+      setSharedBy,
+      copyProject,
       deleteProject,
       // tree
       peekTree,
@@ -2120,9 +2171,9 @@
       return i === -1 ? "" : name.slice(0, i);
     }
     function notifyProjectTreeChanged(kind) {
-      var g24 = typeof window !== "undefined" ? window : null;
-      if (g24 && typeof g24.dispatchEvent === "function") {
-        g24.dispatchEvent(new CustomEvent("beljar:project-tree-changed", { detail: { kind } }));
+      var g25 = typeof window !== "undefined" ? window : null;
+      if (g25 && typeof g25.dispatchEvent === "function") {
+        g25.dispatchEvent(new CustomEvent("beljar:project-tree-changed", { detail: { kind } }));
       }
     }
     function listFiles2() {
@@ -2350,14 +2401,14 @@
     function getOpenFileIds() {
       var files2 = work2.peekTree().files;
       if (!files2.length) return [];
-      var open12 = work2.peekSession().open;
-      if (open12 === null) {
+      var open13 = work2.peekSession().open;
+      if (open13 === null) {
         var active5 = getActiveFileId();
         return active5 ? [active5] : [];
       }
       var valid = {};
       for (var i = 0; i < files2.length; i++) valid[files2[i].id] = true;
-      return open12.filter(function(id) {
+      return open13.filter(function(id) {
         return valid[id];
       });
     }
@@ -2651,9 +2702,9 @@
       return t && t.charAt(0) !== "%" && isCfgEntryToken2(t);
     }
     function cfgTextForRewrite(fileId) {
-      var g24 = typeof window !== "undefined" ? window : null;
-      if (g24) {
-        var ed = g24.CurrentEditor;
+      var g25 = typeof window !== "undefined" ? window : null;
+      if (g25) {
+        var ed = g25.CurrentEditor;
         if (fileId === getActiveFileId() && ed && typeof ed.getValue === "function") {
           return String(ed.getValue() ?? "");
         }
@@ -2662,9 +2713,9 @@
     }
     function notifyCfgRewritten(fileIds) {
       if (!fileIds.length) return;
-      var g24 = typeof window !== "undefined" ? window : null;
-      if (g24 && typeof g24.dispatchEvent === "function") {
-        g24.dispatchEvent(new CustomEvent("beljar:cfg-rewritten", { detail: { fileIds } }));
+      var g25 = typeof window !== "undefined" ? window : null;
+      if (g25 && typeof g25.dispatchEvent === "function") {
+        g25.dispatchEvent(new CustomEvent("beljar:cfg-rewritten", { detail: { fileIds } }));
       }
     }
     function rewriteCfgBody(text, cfgDir, oldName, newName) {
@@ -2674,14 +2725,14 @@
       var oldDir = dirOf5(oldName);
       var newDir = newName != null ? dirOf5(newName) : null;
       for (var i = 0; i < lines.length; i++) {
-        var line2 = lines[i];
-        var t = line2.trim();
+        var line3 = lines[i];
+        var t = line3.trim();
         if (!isCfgEntryLine(t)) {
-          out.push(line2);
+          out.push(line3);
           continue;
         }
         if (resolveCfgEntryPath(cfgDir, t) !== oldName) {
-          out.push(line2);
+          out.push(line3);
           continue;
         }
         if (newName == null) {
@@ -2689,16 +2740,16 @@
           continue;
         }
         if (oldDir !== newDir) {
-          out.push(line2);
+          out.push(line3);
           continue;
         }
         var rel = relToCfgDir(cfgDir, newName);
         if (rel == null || rel === "") {
-          out.push(line2);
+          out.push(line3);
           continue;
         }
         changed = true;
-        out.push(line2.slice(0, line2.indexOf(t)) + rel);
+        out.push(line3.slice(0, line3.indexOf(t)) + rel);
       }
       return changed ? out.join("\n") : null;
     }
@@ -3075,9 +3126,9 @@
     var work2 = deps.work;
     var settings3 = deps.settings;
     var files2 = deps.files || null;
-    var open12 = /* @__PURE__ */ new Set();
+    var open13 = /* @__PURE__ */ new Set();
     work2.onFileChange(function(e) {
-      open12.forEach(function(doc2) {
+      open13.forEach(function(doc2) {
         doc2.noteFileChange(e);
       });
     });
@@ -3173,9 +3224,9 @@
         if (providers3 && typeof providers3.applyExternalText === "function") providers3.applyExternalText(text);
       }
       function announceConflict(source) {
-        var g24 = typeof window !== "undefined" ? window : null;
-        if (g24 && typeof g24.dispatchEvent === "function" && typeof CustomEvent === "function") {
-          g24.dispatchEvent(new CustomEvent("beljar:text-conflict", { detail: { fileId: documentId, source } }));
+        var g25 = typeof window !== "undefined" ? window : null;
+        if (g25 && typeof g25.dispatchEvent === "function" && typeof CustomEvent === "function") {
+          g25.dispatchEvent(new CustomEvent("beljar:text-conflict", { detail: { fileId: documentId, source } }));
         }
       }
       function reconcile() {
@@ -3357,7 +3408,7 @@
         return { ok: true, copyId };
       }
       var handle = { noteFileChange, flushIfDirty: flushCheckpointIfDirty };
-      open12.add(handle);
+      open13.add(handle);
       return {
         getEditorText: function() {
           return state3.editor.text;
@@ -3387,12 +3438,12 @@
         /** Stop listening for changes underneath (tests; a page never closes its document). */
         dispose: function() {
           cancelPendingSave();
-          open12.delete(handle);
+          open13.delete(handle);
         }
       };
     }
     function flushPending() {
-      open12.forEach(function(doc2) {
+      open13.forEach(function(doc2) {
         try {
           if (doc2.flushIfDirty) doc2.flushIfDirty();
         } catch (_) {
@@ -3645,8 +3696,42 @@
 
   // js/persist/sync/protocol.mjs
   var MANIFEST_VERSION = 1;
+  var TRANSPORT_METHODS = Object.freeze([
+    "heads",
+    "head",
+    "blobs",
+    "missing",
+    "putBlobs",
+    "commit",
+    "remove",
+    "settings",
+    "commitSettings",
+    "versions",
+    "version",
+    "shares",
+    "share",
+    "unshare",
+    "members",
+    "invite",
+    "uninvite",
+    "leave",
+    "inviteLink",
+    "revokeInviteLink",
+    "join",
+    "handOver",
+    "submit",
+    "submissions",
+    "publish",
+    "unpublish",
+    "listing"
+  ]);
   var QUOTA = { projects: 1e3, textBytes: 1024 * 1024 * 1024 };
   var SHARE_BYTES = 8 * 1024 * 1024;
+  var LEASE_MS = 10 * 60 * 1e3;
+  var VERDICT_BYTES = 256 * 1024;
+  var VERDICT_LEVELS = Object.freeze(["failed", "types", "checked"]);
+  var LISTING = Object.freeze({ title: 80, summary: 280, tags: 5, tag: 24 });
+  var LISTED_LEVELS = Object.freeze(["types", "checked"]);
   function canonicalJson(value) {
     if (value === null || typeof value !== "object") return JSON.stringify(value);
     if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
@@ -3681,14 +3766,14 @@
         const s1 = (y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ y >>> 10;
         w[t] = w[t - 16] + s0 + w[t - 7] + s1 | 0;
       }
-      let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g24 = h[6], k = h[7];
+      let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g25 = h[6], k = h[7];
       for (let t = 0; t < 64; t++) {
         const S1 = (e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7);
-        const t1 = k + S1 + (e & f ^ ~e & g24) + SHA_K[t] + w[t] | 0;
+        const t1 = k + S1 + (e & f ^ ~e & g25) + SHA_K[t] + w[t] | 0;
         const S0 = (a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10);
         const t2 = S0 + (a & b ^ a & c ^ b & c) | 0;
-        k = g24;
-        g24 = f;
+        k = g25;
+        g25 = f;
         f = e;
         e = d + t1 | 0;
         d = c;
@@ -3702,7 +3787,7 @@
       h[3] += d;
       h[4] += e;
       h[5] += f;
-      h[6] += g24;
+      h[6] += g25;
       h[7] += k;
     }
     let s = "";
@@ -4130,7 +4215,7 @@
     const out = [];
     for (const h of raw) {
       if (!h || typeof h.id !== "string" || !h.id || !Number.isInteger(h.version) || h.version < 1) continue;
-      out.push({ id: h.id, version: h.version, deleted: h.deleted === true });
+      out.push({ id: h.id, version: h.version, deleted: h.deleted === true, sharedBy: typeof h.owner === "string" && h.owner ? h.owner : null });
     }
     return out;
   }
@@ -4148,6 +4233,9 @@
     const applyProject = (pid, next, o) => own(() => work2.applyProject(pid, next, o));
     const forgetProject = (pid) => own(() => work2.forgetProject(pid));
     const dropTombstone = (pid) => own(() => work2.dropTombstone(pid));
+    const setSharedBy = (pid, handle) => own(() => work2.setSharedBy(pid, handle));
+    const copyProject = (pid, o) => own(() => work2.copyProject(pid, o));
+    const sharing = /* @__PURE__ */ new Map();
     const removeConflict = (fid, pid) => own(() => work2.removeConflict(fid, pid));
     function moved(pid, at) {
       trace({ kind: "moved", pid, at });
@@ -4319,9 +4407,9 @@
       const sent = [];
       let left = budget == null ? Infinity : budget;
       const tombs = work2.readTombstones();
-      const open12 = typeof work2.pinnedProject === "function" ? work2.pinnedProject() : null;
+      const open13 = typeof work2.pinnedProject === "function" ? work2.pinnedProject() : null;
       const mine = work2.allProjects().filter((x) => x.owner === account && !tombs[x.id]);
-      mine.sort((a, b) => a.id === open12 ? -1 : b.id === open12 ? 1 : 0);
+      mine.sort((a, b) => a.id === open13 ? -1 : b.id === open13 ? 1 : 0);
       for (const { id: pid } of mine) {
         try {
           const rec = readRecord2(pid);
@@ -4393,7 +4481,7 @@
         folders: theirs.folders,
         suites: theirs.suites
       };
-      if (!applyProject(pid, project, { owner: account })) throw storageFailure("a downloaded project");
+      if (!applyProject(pid, project, { owner: account, sharedBy: sharing.get(pid) || null })) throw storageFailure("a downloaded project");
       writeRecord(pid, { version: head.version, manifest: theirs, pending: null });
       return { status: "downloaded" };
     }
@@ -4470,6 +4558,11 @@
       return true;
     }
     async function settleTombstone(pid, tomb, head) {
+      if (tomb.shared) {
+        if (head) await call("leave", pid);
+        dropTombstone(pid);
+        return { status: "left" };
+      }
       if (!head || head.deleted) {
         dropTombstone(pid);
         return { status: "deleted" };
@@ -4507,6 +4600,20 @@
         if (tomb && tomb.owner === account) return settleTombstone(pid, tomb, head);
         if (!head || head.deleted) return { status: "absent" };
         return download(pid, head);
+      }
+      if (!head && local.meta.sharedBy) {
+        const synced2 = rec && rec.version ? rec : null;
+        const changed = !synced2 || !sameManifest(local.manifest, synced2.manifest) || local.conflicted.size > 0;
+        if (!unchangedSince(pid, local)) return moved(pid, "leave");
+        if (changed) {
+          const copy = copyProject(pid, { owner: account });
+          if (!copy) throw storageFailure("a copy of a project you are no longer on");
+          notify({ kind: "project-copied", pid: copy, project: local.meta.name });
+        } else {
+          notify({ kind: "project-gone", pid, project: local.meta.name });
+        }
+        forgetProject(pid);
+        return { status: "gone" };
       }
       if (!head) {
         return await push2(pid, local, rec, 0) ? { status: "pushed" } : null;
@@ -4548,6 +4655,12 @@
       const list3 = readList(await call("heads", { settings: true }));
       const heads = list3.heads;
       const byId2 = new Map(heads.map((h) => [h.id, h]));
+      sharing.clear();
+      for (const h of heads) {
+        sharing.set(h.id, h.sharedBy);
+        const here = work2.getProject(h.id);
+        if (here && here.owner === account && (here.sharedBy || null) !== h.sharedBy) setSharedBy(h.id, h.sharedBy);
+      }
       const ids = /* @__PURE__ */ new Set();
       for (const p of work2.allProjects()) if (p.owner === account) ids.add(p.id);
       const tombs = work2.readTombstones();
@@ -5317,9 +5430,9 @@
     treeNoticeQueued = true;
     Promise.resolve().then(function() {
       treeNoticeQueued = false;
-      var g24 = typeof window !== "undefined" ? window : null;
-      if (g24 && typeof g24.dispatchEvent === "function" && typeof CustomEvent === "function") {
-        g24.dispatchEvent(new CustomEvent("beljar:project-tree-changed", { detail: { kind: "external" } }));
+      var g25 = typeof window !== "undefined" ? window : null;
+      if (g25 && typeof g25.dispatchEvent === "function" && typeof CustomEvent === "function") {
+        g25.dispatchEvent(new CustomEvent("beljar:project-tree-changed", { detail: { kind: "external" } }));
       }
     });
   }
@@ -5386,6 +5499,13 @@
     },
     "project-kept": function(n) {
       return { kind: "info", title: "Kept " + n.project, body: "Another device deleted it, but it had changes here." };
+    },
+    // Someone else's project the account is no longer on (docs/PERSIST.md §5.13).
+    "project-gone": function(n) {
+      return { kind: "info", title: "Removed " + n.project, body: "You are no longer on it." };
+    },
+    "project-copied": function(n) {
+      return { kind: "info", title: "Kept your changes to " + n.project, body: "You are no longer on it, so they are in a copy of your own." };
     }
   };
   function announceSync(notice) {
@@ -5703,6 +5823,51 @@
     },
     revokeShare: function(pid, id) {
       return syncTransport ? syncTransport.unshare(pid, id) : Promise.resolve(null);
+    },
+    // People on a project (docs/PERSIST.md §5.13): the same, the server's, signed in only.
+    projectPeople: function(pid) {
+      return syncTransport ? syncTransport.members(pid) : Promise.resolve(null);
+    },
+    invitePerson: function(pid, handle) {
+      return syncTransport ? syncTransport.invite(pid, handle) : Promise.resolve(null);
+    },
+    removePerson: function(pid, handle) {
+      return syncTransport ? syncTransport.uninvite(pid, handle) : Promise.resolve(null);
+    },
+    inviteLink: function(pid) {
+      return syncTransport ? syncTransport.inviteLink(pid) : Promise.resolve(null);
+    },
+    revokeInviteLink: function(pid) {
+      return syncTransport ? syncTransport.revokeInviteLink(pid) : Promise.resolve(null);
+    },
+    // Publishing (docs/MARKETPLACE.md §3): the server's, signed in only.
+    projectListing: function(pid) {
+      return syncTransport ? syncTransport.listing(pid) : Promise.resolve(null);
+    },
+    publishProject: function(pid, words) {
+      return syncTransport ? syncTransport.publish(pid, words) : Promise.resolve(null);
+    },
+    unpublishProject: function(pid) {
+      return syncTransport ? syncTransport.unpublish(pid) : Promise.resolve(null);
+    },
+    handOver: function(pid, handle) {
+      return syncTransport ? syncTransport.handOver(pid, handle) : Promise.resolve(null);
+    },
+    /** Follow an invite link: { ok, pid } once the account is on it; sync brings the project down. */
+    joinProject: function(id) {
+      return syncTransport ? syncTransport.join(id) : Promise.resolve(null);
+    },
+    /**
+     * Leave someone else's project: off the server's list now, and out of this
+     * browser (its tombstone says it was shared, so the next round settles it as
+     * leaving, never as a deletion).
+     */
+    leaveProject: function(pid) {
+      if (!syncTransport) return Promise.resolve(null);
+      return syncTransport.leave(pid).then(function(r) {
+        work.removeProject(pid);
+        return r;
+      });
     },
     useCloud: function(pid) {
       return syncEngine ? syncEngine.useCloud(pid) : Promise.resolve(false);
@@ -6570,6 +6735,7 @@
     { id: "project.history", title: "Version History", section: "File", scope: "global", palette: true },
     // A link anyone can read, and taking it back (js/ui/share-window.mjs): where a server keeps links.
     { id: "project.share", title: "Share Project\u2026", section: "File", scope: "global", palette: true },
+    { id: "project.publish", title: "Publish Project\u2026", section: "File", scope: "global", palette: true },
     { id: "tab.next", title: "Next Tab", section: "File", scope: "global", palette: true, keybindable: true, ex: ["bn"] },
     { id: "tab.prev", title: "Previous Tab", section: "File", scope: "global", palette: true, keybindable: true, ex: ["bp"] },
     { id: "tab.close", title: "Close Tab", section: "File", scope: "global", palette: true, keybindable: true },
@@ -8225,9 +8391,9 @@
     const head = tokens[0].text;
     const lineHit = LINE_RE.exec(head);
     if (lineHit && tokens.length === 1) {
-      const line2 = parseInt(lineHit[1], 10);
+      const line3 = parseInt(lineHit[1], 10);
       const col = lineHit[2] != null ? parseInt(lineHit[2], 10) : 1;
-      return { ...base, kind: "line", line: line2, col: Number.isFinite(col) && col > 0 ? col : 1, slot: 0 };
+      return { ...base, kind: "line", line: line3, col: Number.isFinite(col) && col > 0 ? col : 1, slot: 0 };
     }
     const bang = head.endsWith("!") && head.length > 1;
     const name = bang ? head.slice(0, -1) : head;
@@ -8429,8 +8595,8 @@
     if (!promptEl) return;
     const t = String(text == null ? "" : text);
     promptEl.textContent = t;
-    const field = promptEl.parentNode;
-    if (field && field.classList) field.classList.toggle("is-sigil", t.length === 1 && !/\w/.test(t));
+    const field2 = promptEl.parentNode;
+    if (field2 && field2.classList) field2.classList.toggle("is-sigil", t.length === 1 && !/\w/.test(t));
   }
   var countEl = null;
   var previewTimer = 0;
@@ -8527,8 +8693,8 @@
     const view2 = ed && typeof ed.getView === "function" ? ed.getView() : null;
     if (!view2 || !target) return false;
     const doc2 = view2.state.doc;
-    const line2 = doc2.line(Math.max(1, Math.min(target.line, doc2.lines)));
-    const pos = Math.min(line2.from + Math.max(0, target.col - 1), line2.to);
+    const line3 = doc2.line(Math.max(1, Math.min(target.line, doc2.lines)));
+    const pos = Math.min(line3.from + Math.max(0, target.col - 1), line3.to);
     if (typeof ed.jumpToRange === "function") ed.jumpToRange({ from: pos, to: pos });
     else view2.dispatch({ selection: { anchor: pos, head: pos }, scrollIntoView: true });
     if (typeof ed.focus === "function") ed.focus();
@@ -8597,8 +8763,8 @@
       const view2 = ed && typeof ed.getView === "function" ? ed.getView() : null;
       if (!view2 || typeof ed.peekRange !== "function") return;
       const doc2 = view2.state.doc;
-      const line2 = doc2.line(Math.max(1, Math.min(parsed.line, doc2.lines)));
-      ed.peekRange({ from: line2.from, to: line2.from });
+      const line3 = doc2.line(Math.max(1, Math.min(parsed.line, doc2.lines)));
+      ed.peekRange({ from: line3.from, to: line3.from });
     }, PREVIEW_MS);
   }
   function restoreViewport() {
@@ -8631,8 +8797,8 @@
     const rect = bar.getBoundingClientRect();
     listEl.style.bottom = Math.max(0, Math.round(window.innerHeight - rect.top)) + "px";
     const zone = host.parentNode && host.parentNode.getBoundingClientRect ? host.parentNode : null;
-    const field = (open || exInput ? zone : null) || bar.querySelector(".jar-strip__seg--command") || zone;
-    const from2 = field && field.getBoundingClientRect ? field.getBoundingClientRect() : null;
+    const field2 = (open || exInput ? zone : null) || bar.querySelector(".jar-strip__seg--command") || zone;
+    const from2 = field2 && field2.getBoundingClientRect ? field2.getBoundingClientRect() : null;
     const pad = 6;
     let left = from2 && from2.width ? from2.left : rect.left + pad;
     const width = listEl.offsetWidth || 0;
@@ -9037,8 +9203,8 @@
     listEl.className = "jar-cmdline__list";
     listEl.setAttribute("role", "listbox");
     listEl.hidden = true;
-    const field = document.createElement("div");
-    field.className = "jar-cmdline__field";
+    const field2 = document.createElement("div");
+    field2.className = "jar-cmdline__field";
     const prompt = document.createElement("span");
     prompt.className = "jar-cmdline__prompt";
     prompt.textContent = ":";
@@ -9066,8 +9232,8 @@
     const wrap = document.createElement("span");
     wrap.className = "jar-cmdline__inputwrap";
     wrap.append(ghostEl, input);
-    field.append(prompt, wrap, countEl);
-    host.append(field);
+    field2.append(prompt, wrap, countEl);
+    host.append(field2);
     fieldParent.appendChild(host);
     (listParent || fieldParent).appendChild(listEl);
     return host;
@@ -9335,10 +9501,6 @@
     }
     return rows2;
   }
-  function historySummary(undoCount, redoCount) {
-    const n = (Number(undoCount) || 0) + (Number(redoCount) || 0);
-    return n ? plural2(n, "step", "steps") : "No steps yet";
-  }
 
   // js/status-strip/status-strip-popup.mjs
   var PAD = 6;
@@ -9378,6 +9540,15 @@
   function anchor() {
     anchorAbove(panelEl, ".jar-strip__seg--history", "right");
   }
+  function versionsAvailable() {
+    const V = global6.VersionHistory;
+    return !!V && typeof V.available === "function" && V.available();
+  }
+  function openVersions(e) {
+    e.preventDefault();
+    close2();
+    global6.VersionHistory?.open?.();
+  }
   function ensurePanel() {
     if (panelEl && panelEl.isConnected) return panelEl;
     panelEl = document.createElement("div");
@@ -9389,16 +9560,20 @@
     const title = document.createElement("span");
     title.className = "jar-hist__title";
     title.textContent = "Edit history";
-    const count = document.createElement("span");
-    count.className = "jar-hist__count";
+    const versions = document.createElement("button");
+    versions.type = "button";
+    versions.className = "jar-hist__versions";
+    versions.textContent = "Version history";
+    versions.hidden = true;
+    versions.addEventListener("click", openVersions);
     head.appendChild(title);
-    head.appendChild(count);
+    head.appendChild(versions);
     panelEl.appendChild(head);
     listEl2 = document.createElement("div");
     listEl2.className = "jar-hist__list";
     listEl2.setAttribute("role", "listbox");
     panelEl.appendChild(listEl2);
-    panelEl._count = count;
+    panelEl._versions = versions;
     document.body.appendChild(panelEl);
     return panelEl;
   }
@@ -9466,7 +9641,7 @@
     const undo = H.getUndoStack ? H.getUndoStack() : [];
     const redo = H.getRedoStack ? H.getRedoStack() : [];
     rows = buildHistoryRows(undo, redo, { nameOf, now: Date.now() });
-    panel2._count.textContent = historySummary(undo.length, redo.length);
+    panel2._versions.hidden = !versionsAvailable();
     listEl2.textContent = "";
     rows.forEach((row, i) => listEl2.appendChild(rowEl(row, i)));
     if (active2 < 0 || active2 >= rows.length) active2 = rows.findIndex((r) => r.now);
@@ -9521,6 +9696,7 @@
       return;
     }
     if (e.key === "Enter" || e.key === " ") {
+      if (panelEl && e.target === panelEl._versions) return;
       e.preventDefault();
       travelTo(active2);
     }
@@ -11079,8 +11255,8 @@
   }
   function parseCfg(text) {
     const out = [];
-    for (const line2 of String(text || "").split("\n")) {
-      const t = line2.trim();
+    for (const line3 of String(text || "").split("\n")) {
+      const t = line3.trim();
       if (!t || t.charAt(0) === "%") continue;
       out.push(t);
     }
@@ -11217,8 +11393,8 @@
   }
   function defaultActiveCfgForDir(dir) {
     const d = dir != null ? String(dir) : "";
-    const g24 = typeof globalThis !== "undefined" ? globalThis : {};
-    const P3 = g24.Persist;
+    const g25 = typeof globalThis !== "undefined" ? globalThis : {};
+    const P3 = g25.Persist;
     if (P3 && typeof P3.getActiveCfgForDir === "function") {
       const path = P3.getActiveCfgForDir(d);
       if (path) {
@@ -11243,8 +11419,8 @@
   }
   function defaultActiveCfgsForDir(dir) {
     const d = dir != null ? String(dir) : "";
-    const g24 = typeof globalThis !== "undefined" ? globalThis : {};
-    const P3 = g24.Persist;
+    const g25 = typeof globalThis !== "undefined" ? globalThis : {};
+    const P3 = g25.Persist;
     if (P3 && typeof P3.getActiveCfgsForDir === "function") {
       const list3 = P3.getActiveCfgsForDir(d);
       if (list3?.length) {
@@ -11418,11 +11594,11 @@
     }
     return { code: parts.join("\n\n"), spans };
   }
-  function mapLine(spans, line2) {
-    if (!spans || !isFinite(line2)) return null;
+  function mapLine(spans, line3) {
+    if (!spans || !isFinite(line3)) return null;
     for (const s of spans) {
-      if (line2 >= s.startLine && line2 <= s.endLine) {
-        return { id: s.id, name: s.name, line: line2 - s.startLine + 1 };
+      if (line3 >= s.startLine && line3 <= s.endLine) {
+        return { id: s.id, name: s.name, line: line3 - s.startLine + 1 };
       }
     }
     return null;
@@ -11432,8 +11608,8 @@
     let out = String(text);
     out = out.replace(
       /File\s+"([^"]*)"\s*,\s*line\s+(\d+)/g,
-      (whole, _fname, line2) => {
-        const hit = mapLine(spans, +line2);
+      (whole, _fname, line3) => {
+        const hit = mapLine(spans, +line3);
         if (!hit) return whole;
         return `File "${hit.name}", line ${hit.line}`;
       }
@@ -11454,8 +11630,8 @@
     );
     out = out.replace(
       /(^|\n)(\s*)at line\s+(\d+),(\s*characters?\s+\d+(?:-\d+)?)/g,
-      (whole, lead, ws, line2, rest) => {
-        const hit = mapLine(spans, +line2);
+      (whole, lead, ws, line3, rest) => {
+        const hit = mapLine(spans, +line3);
         if (!hit) return whole;
         return `${lead}${ws}in ${hit.name}, at line ${hit.line},${rest}`;
       }
@@ -11698,8 +11874,8 @@
     for (const f of files2) {
       const peeled = peelGlobalFilePragmas(String(f.text != null ? f.text : ""));
       if (peeled.hoisted) {
-        for (const line2 of peeled.hoisted.split("\n")) {
-          if (line2 && hoistedLines.indexOf(line2) === -1) hoistedLines.push(line2);
+        for (const line3 of peeled.hoisted.split("\n")) {
+          if (line3 && hoistedLines.indexOf(line3) === -1) hoistedLines.push(line3);
         }
       }
       stripped.push({ id: f.id, name: f.name, text: peeled.rest });
@@ -11746,18 +11922,18 @@
       offsetLines: last.endLine + 1
     };
   }
-  function preludeFileAt(spans, line2) {
+  function preludeFileAt(spans, line3) {
     for (const s of spans) {
-      if (line2 >= s.startLine && line2 <= s.endLine) {
-        return { name: s.name, line: line2 - s.startLine + 1 };
+      if (line3 >= s.startLine && line3 <= s.endLine) {
+        return { name: s.name, line: line3 - s.startLine + 1 };
       }
     }
     return null;
   }
   function messageAfter(text, index) {
     const lines = String(text).slice(index, index + 400).split("\n");
-    for (const line2 of lines) {
-      const t = line2.trim().replace(/^(Error|Warning):\s*/i, "");
+    for (const line3 of lines) {
+      const t = line3.trim().replace(/^(Error|Warning):\s*/i, "");
       if (t && !/^[-^~\s]+$/.test(t)) return t.slice(0, 160);
     }
     return "";
@@ -11774,8 +11950,8 @@
       issues.push({ name: hit.name, line: hit.line, message: messageAfter(src, index) });
     }
     let out = String(text);
-    out = out.replace(/File\s+"([^"]*)"\s*,\s*line\s+(\d+)/g, (whole, fname, line2, idx, src) => {
-      const L = +line2;
+    out = out.replace(/File\s+"([^"]*)"\s*,\s*line\s+(\d+)/g, (whole, fname, line3, idx, src) => {
+      const L = +line3;
       if (L > offset) return `File "${fname}", line ${L - offset}`;
       const hit = preludeFileAt(prelude.spans, L);
       if (hit) noteIssue(hit, src, idx + whole.length);
@@ -11797,8 +11973,8 @@
     );
     out = out.replace(
       /(^|\n)(\s*)at line\s+(\d+),(\s*characters?\s+\d+(?:-\d+)?)/g,
-      (whole, lead, ws, line2, rest, idx, src) => {
-        const L = +line2;
+      (whole, lead, ws, line3, rest, idx, src) => {
+        const L = +line3;
         if (L > offset) return `${lead}${ws}at line ${L - offset},${rest}`;
         const hit = preludeFileAt(prelude.spans, L);
         if (hit) noteIssue(hit, src, idx + whole.length);
@@ -12050,17 +12226,17 @@
     }
   }
   function mergeFloatingSnapshots(priorFloating, activeFileId2, openFileIds, liveFloating) {
-    var open12 = openFileIds || [];
+    var open13 = openFileIds || [];
     var live2 = Array.isArray(liveFloating) ? liveFloating : [];
     var kept = (priorFloating || []).filter(function(entry) {
       if (!entry || entry.fileId === activeFileId2) return false;
-      if (open12.indexOf(entry.fileId) === -1) return false;
+      if (open13.indexOf(entry.fileId) === -1) return false;
       if (entry.kind === "graph" || entry.kind === "harpoon") return false;
       return true;
     });
     var merged = kept.concat(live2);
     return merged.filter(function(entry) {
-      return entry && open12.indexOf(entry.fileId) !== -1;
+      return entry && open13.indexOf(entry.fileId) !== -1;
     }).slice(0, MAX_FLOATING);
   }
   function collectWorkspace() {
@@ -12092,10 +12268,10 @@
   }
   function filterFloatingForFile(floating, fileId, openFileIds) {
     if (!Array.isArray(floating)) return [];
-    var open12 = openFileIds || [];
+    var open13 = openFileIds || [];
     return floating.filter(function(entry) {
       if (!entry || entry.fileId !== fileId) return false;
-      return open12.indexOf(entry.fileId) !== -1;
+      return open13.indexOf(entry.fileId) !== -1;
     });
   }
   function applyWorkspace(snapshot, deps) {
@@ -12696,8 +12872,8 @@
   }
   function separatedFromAnchor(x, y, w, h, anchor3, gap) {
     const tr = anchor3;
-    const g24 = gap;
-    return x + w <= tr.left - g24 || x >= tr.right + g24 || y + h <= tr.top - g24 || y >= tr.bottom + g24;
+    const g25 = gap;
+    return x + w <= tr.left - g25 || x >= tr.right + g25 || y + h <= tr.top - g25 || y >= tr.bottom + g25;
   }
   function overlapAreaWithAnchor(x, y, w, h, anchor3) {
     const tr = anchor3;
@@ -12713,15 +12889,15 @@
     const y2 = Math.min(vh - m, y + h) - Math.max(m, y);
     return Math.max(0, x2) * Math.max(0, y2);
   }
-  function computePointMenuPlacement(tw, th, vw, vh, m, g24, tr) {
-    let x = tr.left + g24;
-    let y = tr.top + g24;
-    if (x + tw > vw - m) x = tr.left - g24 - tw;
-    if (y + th > vh - m) y = tr.top - g24 - th;
+  function computePointMenuPlacement(tw, th, vw, vh, m, g25, tr) {
+    let x = tr.left + g25;
+    let y = tr.top + g25;
+    if (x + tw > vw - m) x = tr.left - g25 - tw;
+    if (y + th > vh - m) y = tr.top - g25 - th;
     const c = clampToViewport(x, y, tw, th, vw, vh, m);
     return { x: c.x, y: c.y, placement: "menu" };
   }
-  function computeSideMenuPlacement(tw, th, vw, vh, m, g24, tr, side, align) {
+  function computeSideMenuPlacement(tw, th, vw, vh, m, g25, tr, side, align) {
     const ah = tr.bottom - tr.top;
     const aw = tr.right - tr.left;
     const alignY = () => {
@@ -12737,34 +12913,34 @@
     let x;
     let y;
     if (side === "right") {
-      x = tr.right + g24;
-      if (x + tw > vw - m) x = tr.left - g24 - tw;
+      x = tr.right + g25;
+      if (x + tw > vw - m) x = tr.left - g25 - tw;
       y = alignY();
       y = Math.min(Math.max(m, y), Math.max(m, vh - m - th));
     } else if (side === "left") {
-      x = tr.left - g24 - tw;
-      if (x < m) x = tr.right + g24;
+      x = tr.left - g25 - tw;
+      if (x < m) x = tr.right + g25;
       y = alignY();
       y = Math.min(Math.max(m, y), Math.max(m, vh - m - th));
     } else if (side === "bottom") {
-      y = tr.bottom + g24;
-      if (y + th > vh - m) y = tr.top - g24 - th;
+      y = tr.bottom + g25;
+      if (y + th > vh - m) y = tr.top - g25 - th;
       x = alignX();
       x = Math.min(Math.max(m, x), Math.max(m, vw - m - tw));
     } else {
-      y = tr.top - g24 - th;
-      if (y < m) y = tr.bottom + g24;
+      y = tr.top - g25 - th;
+      if (y < m) y = tr.bottom + g25;
       x = alignX();
       x = Math.min(Math.max(m, x), Math.max(m, vw - m - tw));
     }
     const c = clampToViewport(x, y, tw, th, vw, vh, m);
     return { x: c.x, y: c.y, placement: "menu" };
   }
-  function computeMenuPlacementFull(opts, tw, th, vw, vh, m, g24, tr) {
+  function computeMenuPlacementFull(opts, tw, th, vw, vh, m, g25, tr) {
     const side = opts.side;
     const align = opts.align ?? "start";
-    if (!side) return computePointMenuPlacement(tw, th, vw, vh, m, g24, tr);
-    return computeSideMenuPlacement(tw, th, vw, vh, m, g24, tr, side, align);
+    if (!side) return computePointMenuPlacement(tw, th, vw, vh, m, g25, tr);
+    return computeSideMenuPlacement(tw, th, vw, vh, m, g25, tr, side, align);
   }
   function computePosition(opts) {
     const tw = opts.width;
@@ -12775,14 +12951,14 @@
     const gap = opts.gap ?? DEFAULT_GAP;
     const tr = normalizeAnchor(opts.anchor);
     const m = margin;
-    const g24 = gap;
+    const g25 = gap;
     if (opts.mode === "menu") {
-      return computeMenuPlacementFull(opts, tw, th, vw, vh, m, g24, tr);
+      return computeMenuPlacementFull(opts, tw, th, vw, vh, m, g25, tr);
     }
     const preferPlacement = opts.preferPlacement ?? PREFERENCE_TOOLTIP;
     const requireSeparation = opts.requireSeparation !== false;
     const fits = (x, y) => fitsViewport(x, y, tw, th, vw, vh, m);
-    const sep = (x, y) => !requireSeparation || separatedFromAnchor(x, y, tw, th, tr, g24);
+    const sep = (x, y) => !requireSeparation || separatedFromAnchor(x, y, tw, th, tr, g25);
     const clampY = (x, y) => {
       const iy = Math.min(Math.max(m, y), Math.max(m, vh - m - th));
       return { x, y: iy };
@@ -12794,28 +12970,28 @@
     function tryPlacement(side) {
       switch (side) {
         case "right": {
-          const x = tr.right + g24;
+          const x = tr.right + g25;
           if (x + tw > vw - m) return null;
           const { y } = clampY(x, tr.top + (tr.bottom - tr.top) / 2 - th / 2);
           if (!fits(x, y) || !sep(x, y)) return null;
           return { x, y, placement: side };
         }
         case "left": {
-          const x = tr.left - g24 - tw;
+          const x = tr.left - g25 - tw;
           if (x < m) return null;
           const { y } = clampY(x, tr.top + (tr.bottom - tr.top) / 2 - th / 2);
           if (!fits(x, y) || !sep(x, y)) return null;
           return { x, y, placement: side };
         }
         case "bottom": {
-          const y = tr.bottom + g24;
+          const y = tr.bottom + g25;
           if (y + th > vh - m) return null;
           const { x } = clampX(tr.left + (tr.right - tr.left) / 2 - tw / 2, y);
           if (!fits(x, y) || !sep(x, y)) return null;
           return { x, y, placement: side };
         }
         case "top": {
-          const y = tr.top - g24 - th;
+          const y = tr.top - g25 - th;
           if (y < m) return null;
           const { x } = clampX(tr.left + (tr.right - tr.left) / 2 - tw / 2, y);
           if (!fits(x, y) || !sep(x, y)) return null;
@@ -12830,10 +13006,10 @@
       if (pos) return pos;
     }
     const emergency = [
-      () => ({ x: m, y: tr.bottom + g24 }),
-      () => ({ x: vw - m - tw, y: tr.bottom + g24 }),
-      () => ({ x: tr.left - g24 - tw, y: vh - m - th }),
-      () => ({ x: tr.right + g24, y: vh - m - th }),
+      () => ({ x: m, y: tr.bottom + g25 }),
+      () => ({ x: vw - m - tw, y: tr.bottom + g25 }),
+      () => ({ x: tr.left - g25 - tw, y: vh - m - th }),
+      () => ({ x: tr.right + g25, y: vh - m - th }),
       () => ({ x: m, y: m })
     ];
     let best = null;
@@ -12854,7 +13030,7 @@
       }
     }
     if (best) return best;
-    const c = clampToViewport(tr.right + g24, tr.bottom + g24, tw, th, vw, vh, m);
+    const c = clampToViewport(tr.right + g25, tr.bottom + g25, tw, th, vw, vh, m);
     return { x: c.x, y: c.y, placement: "fallback" };
   }
   var FloatingRectPlacement2 = {
@@ -13087,13 +13263,13 @@
           const li = document.createElement("li");
           li.className = "tooltip-lint-item" + (item.kind === "warning" ? " tooltip-lint-item--warning" : "");
           const loc = item.prefix ? `${item.prefix}${item.line ?? "?"}` : String(item.line ?? "?");
-          const line2 = document.createElement("span");
-          line2.className = "tooltip-lint-line";
-          line2.textContent = loc;
+          const line3 = document.createElement("span");
+          line3.className = "tooltip-lint-line";
+          line3.textContent = loc;
           const msg = document.createElement("span");
           msg.className = "tooltip-lint-msg";
           msg.textContent = item.msg || item.message || "Error";
-          li.append(line2, msg);
+          li.append(line3, msg);
           list3.appendChild(li);
         }
         body.appendChild(list3);
@@ -14559,7 +14735,7 @@
         focusMenuItem(menuEl, 0);
       });
     }
-    function open12(opts) {
+    function open13(opts) {
       closeOtherControllers();
       const items3 = opts.items;
       const anchor3 = opts.anchor;
@@ -14601,7 +14777,7 @@
     function openContext(opts) {
       const x = opts.x;
       const y = opts.y;
-      open12({
+      open13({
         anchor: { left: x, right: x, top: y, bottom: y },
         side: opts.side || "bottom",
         align: opts.align || "start",
@@ -14652,7 +14828,7 @@
       if (activeController === controller) setActiveController(null);
       forceCloseSync();
     }
-    controller.open = open12;
+    controller.open = open13;
     controller.openContext = openContext;
     controller.bindContextMenu = bindContextMenu;
     controller.closeAll = closeAll3;
@@ -14731,9 +14907,9 @@
   function wireMenuTrigger(btn, menuOpts) {
     if (!btn) return;
     let suppressNextClick = false;
-    function setOpen2(open12) {
-      btn.classList.toggle("is-active", open12);
-      btn.setAttribute("aria-expanded", open12 ? "true" : "false");
+    function setOpen2(open13) {
+      btn.classList.toggle("is-active", open13);
+      btn.setAttribute("aria-expanded", open13 ? "true" : "false");
     }
     function quietTooltip() {
       if (!g9.Tooltips) return;
@@ -14875,10 +15051,10 @@
   function parseLineQuery(query3) {
     const m = String(query3 || "").match(/^(\d+)(?::(\d+))?$/);
     if (!m) return null;
-    const line2 = parseInt(m[1], 10);
+    const line3 = parseInt(m[1], 10);
     const col = m[2] != null ? parseInt(m[2], 10) : 1;
-    if (!Number.isFinite(line2) || line2 < 1) return null;
-    return { line: line2, col: Number.isFinite(col) && col >= 1 ? col : 1 };
+    if (!Number.isFinite(line3) || line3 < 1) return null;
+    return { line: line3, col: Number.isFinite(col) && col >= 1 ? col : 1 };
   }
   var HELP_CATALOG = [
     { mode: "anywhere", title: "Anywhere", detail: "Go to files & symbols", prefix: "", commandId: "nav.anywhere" },
@@ -15133,8 +15309,8 @@
         const view2 = ed.getView();
         if (!view2) return;
         const doc2 = view2.state.doc;
-        const line2 = Math.min(Math.max(1, parsed.line), doc2.lines);
-        const lineObj = doc2.line(line2);
+        const line3 = Math.min(Math.max(1, parsed.line), doc2.lines);
+        const lineObj = doc2.line(line3);
         const col = Math.min(Math.max(1, parsed.col), lineObj.length + 1);
         const pos = Math.min(lineObj.from + col - 1, lineObj.to);
         if (typeof ed.jumpToRange === "function") ed.jumpToRange({ from: pos, to: pos });
@@ -15351,8 +15527,8 @@
   }
   function runCommandEntry() {
     var style = Settings.get("keymapStyle");
-    var line2 = typeof StatusStrip !== "undefined" && StatusStrip.openCommandLine;
-    if (!line2) return toggle3({ mode: "commands" });
+    var line3 = typeof StatusStrip !== "undefined" && StatusStrip.openCommandLine;
+    if (!line3) return toggle3({ mode: "commands" });
     if (style === "emacs") return StatusStrip.openCommandLine("", { prompt: "M-x" });
     return StatusStrip.openCommandLine("");
   }
@@ -15796,8 +15972,8 @@
       }
       if (row.id && !keys[had].id) keys[had] = row;
     };
-    for (const g24 of styleGroups3 || []) {
-      for (const r of g24.rows) {
+    for (const g25 of styleGroups3 || []) {
+      for (const r of g25.rows) {
         push2({
           id: r.id,
           title: r.title,
@@ -15820,16 +15996,16 @@
       byGroup.get(name).push(row);
     }
     const groups = sortGroups([...byGroup.keys()]).map((name) => ({ name, rows: byGroup.get(name) }));
-    const line2 = access ? [{
+    const line3 = access ? [{
       name: "Command line",
       lead: access.open,
       prefix: access.prefix,
       rows: rows2.filter((r) => (r.ex || []).length)
     }] : [];
-    const live2 = groups.filter((g24) => g24.rows.length);
+    const live2 = groups.filter((g25) => g25.rows.length);
     if (note && live2.length) live2[live2.length - 1].closing = note;
     const tail = reserved ? [reserved] : [];
-    return live2.concat(line2.filter((g24) => g24.rows.length)).concat(tail.filter((g24) => g24 && (g24.rows.length || (g24.meta || []).length)));
+    return live2.concat(line3.filter((g25) => g25.rows.length)).concat(tail.filter((g25) => g25 && (g25.rows.length || (g25.meta || []).length)));
   }
   function commandLineAccess(style, chord) {
     if (style === "vim") return { prefix: ":", open: "Press : in Normal mode." };
@@ -15838,7 +16014,7 @@
     return null;
   }
   function countRows(groups) {
-    return (groups || []).reduce((n, g24) => n + g24.rows.length, 0);
+    return (groups || []).reduce((n, g25) => n + g25.rows.length, 0);
   }
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -15959,9 +16135,9 @@
       return [];
     }
     if (!C2 || typeof C2.chordShadowFor !== "function") return groups;
-    return groups.map((g24) => ({
-      name: g24.name,
-      rows: g24.rows.map((r) => Object.assign({}, r, {
+    return groups.map((g25) => ({
+      name: g25.name,
+      rows: g25.rows.map((r) => Object.assign({}, r, {
         shadow: C2.chordShadowFor({ style, keys: r.keys, commandId: r.id })
       }))
     }));
@@ -16460,9 +16636,9 @@
   }
   function capturingSearchInput() {
     if (typeof document === "undefined") return null;
-    const open12 = document.querySelectorAll("dialog." + DIALOG_ROOT_CLASS + "[open]:not(.is-leaving)");
-    for (let i = open12.length - 1; i >= 0; i--) {
-      const input2 = findSurfaceSearchInput(open12[i]);
+    const open13 = document.querySelectorAll("dialog." + DIALOG_ROOT_CLASS + "[open]:not(.is-leaving)");
+    for (let i = open13.length - 1; i >= 0; i--) {
+      const input2 = findSurfaceSearchInput(open13[i]);
       if (input2) return input2;
     }
     const palette = document.querySelector(".jar-palette.is-open");
@@ -17729,9 +17905,9 @@
     for (var rf = 0; rf < replaceFolders.length; rf++) {
       var folder = replaceFolders[rf];
       var deleteIds = [];
-      for (var g24 = 0; g24 < existingFiles.length; g24++) {
-        var nm = existingFiles[g24].name;
-        if (nm === folder.prefix || nm.indexOf(folder.prefix + "/") === 0) deleteIds.push(existingFiles[g24].id);
+      for (var g25 = 0; g25 < existingFiles.length; g25++) {
+        var nm = existingFiles[g25].name;
+        if (nm === folder.prefix || nm.indexOf(folder.prefix + "/") === 0) deleteIds.push(existingFiles[g25].id);
       }
       plan.replaceFolder.push({
         prefix: folder.prefix,
@@ -18114,7 +18290,7 @@
     function emit2(name, arg) {
       if (typeof opts[name] === "function") opts[name](arg);
     }
-    function open12() {
+    function open13() {
       if (isOpen6) return;
       isOpen6 = true;
       host2.classList.add("is-open");
@@ -18140,15 +18316,15 @@
     }
     function toggle6() {
       if (isOpen6) close6(true);
-      else open12();
+      else open13();
     }
     host2.addEventListener("mousedown", function(e) {
       if (e.target === input2) return;
       e.preventDefault();
       if (isOpen6) input2.focus();
-      else open12();
+      else open13();
     });
-    input2.addEventListener("focus", open12);
+    input2.addEventListener("focus", open13);
     input2.addEventListener("input", function() {
       emit2("onInput", input2.value);
     });
@@ -18182,7 +18358,7 @@
       }, true);
     }
     return {
-      open: open12,
+      open: open13,
       close: close6,
       toggle: toggle6,
       isOpen: function() {
@@ -18556,8 +18732,8 @@
     for (var f = 0; f < fps.length; f++) {
       var fp = fps[f];
       var nested = false;
-      for (var g24 = 0; g24 < fps.length; g24++) {
-        if (fps[g24] !== fp && isPathUnderFolder(fp, fps[g24])) {
+      for (var g25 = 0; g25 < fps.length; g25++) {
+        if (fps[g25] !== fp && isPathUnderFolder(fp, fps[g25])) {
           nested = true;
           break;
         }
@@ -19532,14 +19708,14 @@
     var lineStart = src.lastIndexOf("\n", idx - 1) + 1;
     var lineEnd = src.indexOf("\n", idx);
     if (lineEnd === -1) lineEnd = src.length;
-    var line2 = src.slice(lineStart, lineEnd);
+    var line3 = src.slice(lineStart, lineEnd);
     var rel = idx - lineStart;
     var pad = 42;
     var start2 = Math.max(0, rel - pad);
-    var end = Math.min(line2.length, rel + q.length + pad);
-    var snippet = line2.slice(start2, end);
+    var end = Math.min(line3.length, rel + q.length + pad);
+    var snippet = line3.slice(start2, end);
     if (start2 > 0) snippet = "\u2026" + snippet;
-    if (end < line2.length) snippet = snippet + "\u2026";
+    if (end < line3.length) snippet = snippet + "\u2026";
     return {
       snippet,
       line: src.slice(0, lineStart).split("\n").length
@@ -20323,9 +20499,9 @@
         return;
       }
     }
-    function setFolderOpen(id, open12) {
+    function setFolderOpen(id, open13) {
       if (!id) return;
-      if (open12) expanded.add(id);
+      if (open13) expanded.add(id);
       else expanded.delete(id);
       renderTree();
       focusFolderToggle(id);
@@ -21936,16 +22112,16 @@
     const l = rec && rec.links;
     if (!l || !l.fileId) return null;
     const from2 = Number.isFinite(l.from) ? l.from : null;
-    const line2 = Number.isFinite(l.line) && l.line >= 1 ? Math.floor(l.line) : null;
-    if (from2 == null && line2 == null) return null;
+    const line3 = Number.isFinite(l.line) && l.line >= 1 ? Math.floor(l.line) : null;
+    if (from2 == null && line3 == null) return null;
     const path = l.path != null ? String(l.path) : "";
     const base = path ? path.slice(path.lastIndexOf("/") + 1) : String(l.fileId);
     return {
       fileId: String(l.fileId),
       from: from2,
       to: Number.isFinite(l.to) ? l.to : from2,
-      line: line2,
-      label: line2 != null ? base + ":" + line2 : base
+      line: line3,
+      label: line3 != null ? base + ":" + line3 : base
     };
   }
   function createMemoryAdapter(seed) {
@@ -22174,12 +22350,12 @@
     const out = [];
     let rest = src;
     while (rest) {
-      const open12 = rest.indexOf("`");
-      if (open12 < 0) break;
-      const close6 = rest.indexOf("`", open12 + 1);
+      const open13 = rest.indexOf("`");
+      if (open13 < 0) break;
+      const close6 = rest.indexOf("`", open13 + 1);
       if (close6 < 0) break;
-      if (open12 > 0) out.push({ code: false, text: rest.slice(0, open12) });
-      const code = rest.slice(open12 + 1, close6);
+      if (open13 > 0) out.push({ code: false, text: rest.slice(0, open13) });
+      const code = rest.slice(open13 + 1, close6);
       if (code) out.push({ code: true, text: code });
       rest = rest.slice(close6 + 1);
     }
@@ -22786,9 +22962,9 @@
         return rich;
       }
       for (var k = 0; k < host2.children.length; k++) {
-        var line2 = host2.children[k];
-        if (line2.classList && (line2.classList.contains("repl-line") || line2.classList.contains("repl-help"))) {
-          return line2;
+        var line3 = host2.children[k];
+        if (line3.classList && (line3.classList.contains("repl-line") || line3.classList.contains("repl-help"))) {
+          return line3;
         }
       }
     }
@@ -23169,9 +23345,9 @@ ${blocks.join("\n\n")}`;
     var v = normalizeReplVerb(verb) || String(verb != null ? verb : "");
     return 'Command "' + v + '" does not apply in BelJar.';
   }
-  function inferLineKind(line2) {
-    if (line2 === "") return "blank";
-    var t = line2.trimStart();
+  function inferLineKind(line3) {
+    if (line3 === "") return "blank";
+    var t = line3.trimStart();
     if (/^\[JS ERROR\]/i.test(t)) return "error";
     if (/^\[FATAL\]/i.test(t)) return "fatal";
     if (/^Error:/i.test(t)) return "error";
@@ -23192,7 +23368,7 @@ ${blocks.join("\n\n")}`;
     if (/^#\s/.test(t)) return "muted";
     return "out";
   }
-  function makeReplLine(line2, kind) {
+  function makeReplLine(line3, kind) {
     var row = document.createElement("div");
     row.className = "repl-line repl-line--" + kind;
     if (kind === "cmd") {
@@ -23201,11 +23377,11 @@ ${blocks.join("\n\n")}`;
       chev.textContent = "\u276F";
       var body = document.createElement("span");
       body.className = "repl-cmd-body";
-      body.textContent = line2.replace(/^#\s*/, "").replace(/^%:\s*/, "");
+      body.textContent = line3.replace(/^#\s*/, "").replace(/^%:\s*/, "");
       row.appendChild(chev);
       row.appendChild(body);
     } else {
-      row.textContent = line2;
+      row.textContent = line3;
     }
     return row;
   }
@@ -23215,10 +23391,10 @@ ${blocks.join("\n\n")}`;
   function stripBelugaTrailingSemicolons(text) {
     return normBelugaRaw(text).replace(/\s*;\s*$/g, "").trim();
   }
-  function splitFirstColonSpace(line2) {
-    var i = line2.indexOf(" : ");
+  function splitFirstColonSpace(line3) {
+    var i = line3.indexOf(" : ");
     if (i <= 0) return null;
-    return { left: line2.slice(0, i).trim(), right: line2.slice(i + 3).trim() };
+    return { left: line3.slice(0, i).trim(), right: line3.slice(i + 3).trim() };
   }
   function streamAppend(node) {
     if (typeof ReplStream !== "undefined" && ReplStream.appendBeforeLive) {
@@ -23334,9 +23510,9 @@ ${blocks.join("\n\n")}`;
       appendRichTitle(shell2, titleText);
       var warnings = [];
       var kv = [];
-      lines.forEach(function(line2) {
-        if (/^\s*-\s/.test(line2)) warnings.push(line2.replace(/^\s*-\s*/, "").replace(/;\s*$/, "").trim());
-        else kv.push(line2);
+      lines.forEach(function(line3) {
+        if (/^\s*-\s/.test(line3)) warnings.push(line3.replace(/^\s*-\s*/, "").replace(/;\s*$/, "").trim());
+        else kv.push(line3);
       });
       warnings.forEach(function(w) {
         var d = document.createElement("div");
@@ -23347,10 +23523,10 @@ ${blocks.join("\n\n")}`;
       if (!kv.length) return;
       var grid = document.createElement("div");
       grid.className = "repl-rich-kv-grid";
-      kv.forEach(function(line2) {
+      kv.forEach(function(line3) {
         var row = document.createElement("div");
         row.className = "repl-rich-kv-row";
-        var parsed = splitFirstColonSpace(line2);
+        var parsed = splitFirstColonSpace(line3);
         if (parsed) {
           var k = document.createElement("code");
           k.className = "repl-rich-k";
@@ -23362,7 +23538,7 @@ ${blocks.join("\n\n")}`;
           row.appendChild(v);
         } else {
           row.className = "repl-rich-kv-row repl-rich-kv-row--full";
-          row.textContent = line2;
+          row.textContent = line3;
         }
         grid.appendChild(row);
       });
@@ -23802,8 +23978,8 @@ ${blocks.join("\n\n")}`;
   }
   function classifyRunOtherKind(text) {
     var segLines = String(text || "").split("\n");
-    var isTypeReconStatus = segLines.length > 0 && segLines.every(function(line2) {
-      return /^##\s*Type Reconstruction (begin|done):/i.test(line2.trim());
+    var isTypeReconStatus = segLines.length > 0 && segLines.every(function(line3) {
+      return /^##\s*Type Reconstruction (begin|done):/i.test(line3.trim());
     });
     if (isTypeReconStatus) return "success";
     if (/##\s*Holes:/i.test(text)) return "holes";
@@ -23862,10 +24038,10 @@ ${blocks.join("\n\n")}`;
     skel.className = "repl-run-skel";
     skel.setAttribute("aria-hidden", "true");
     [72, 46].forEach(function(w) {
-      var line2 = document.createElement("span");
-      line2.className = "repl-run-skel-line";
-      line2.style.setProperty("--w", w + "%");
-      skel.appendChild(line2);
+      var line3 = document.createElement("span");
+      line3.className = "repl-run-skel-line";
+      line3.style.setProperty("--w", w + "%");
+      skel.appendChild(line3);
     });
     pre.appendChild(skel);
     shell2.appendChild(pre);
@@ -24088,11 +24264,11 @@ ${blocks.join("\n\n")}`;
     var block = createReplBlock();
     var lines = splitOutputLines(text);
     for (var i = 0; i < lines.length; i++) {
-      var line2 = lines[i];
+      var line3 = lines[i];
       var kind;
       if (useForce) kind = forcedKind;
-      else kind = inferLineKind(line2);
-      block.appendChild(makeReplLine(line2, kind));
+      else kind = inferLineKind(line3);
+      block.appendChild(makeReplLine(line3, kind));
     }
     streamAppend(block);
     scrollReplBottom();
@@ -24651,8 +24827,8 @@ ${blocks.join("\n\n")}`;
       numeric: true
     });
   }
-  function parseCompletionContext(line2) {
-    var raw = String(line2 != null ? line2 : "");
+  function parseCompletionContext(line3) {
+    var raw = String(line3 != null ? line3 : "");
     var s = raw.replace(/^%:\s*/, "");
     var offset = raw.length - s.length;
     if (!/\s/.test(s) && !/^run&/i.test(s)) {
@@ -24857,10 +25033,10 @@ ${blocks.join("\n\n")}`;
     if (opts.explicit) return true;
     var trigger = opts.trigger === "none" || opts.trigger === "always" ? opts.trigger : "typing";
     if (trigger === "none") return false;
-    var line2 = String(opts.line || "");
-    var pos = opts.pos == null ? line2.length : opts.pos;
-    if (pos <= 0 || pos > line2.length) return false;
-    return !/\s/.test(line2.slice(pos - 1, pos));
+    var line3 = String(opts.line || "");
+    var pos = opts.pos == null ? line3.length : opts.pos;
+    if (pos <= 0 || pos > line3.length) return false;
+    return !/\s/.test(line3.slice(pos - 1, pos));
   }
   function suggestReplCompletions(opts) {
     opts = opts || {};
@@ -25788,7 +25964,7 @@ ${blocks.join("\n\n")}`;
       panel2.style.top = pos.y + "px";
       panel2.style.left = pos.x + "px";
     }
-    function open12() {
+    function open13() {
       var el9 = container.parentElement;
       while (el9 && el9.tagName !== "DIALOG") el9 = el9.parentElement;
       var mountEl = el9 || document.body;
@@ -25836,14 +26012,14 @@ ${blocks.join("\n\n")}`;
     }
     trigger.addEventListener("click", function() {
       if (container.classList.contains("is-open")) close6();
-      else open12();
+      else open13();
     });
     trigger.addEventListener("keydown", function(e) {
       var isOpen6 = container.classList.contains("is-open");
       if (!isOpen6) {
         if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          open12();
+          open13();
         }
         return;
       }
@@ -25883,6 +26059,96 @@ ${blocks.join("\n\n")}`;
   }
   global42.Dropdown = { create: create4, closeAll: closeAll2 };
   global42.BelJarDropdown = global42.Dropdown;
+
+  // js/ui/info-popover.mjs
+  var INFO_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.25"/><path fill="currentColor" d="M8 7.1a.75.75 0 0 1 .75.75v3.3a.75.75 0 1 1-1.5 0v-3.3A.75.75 0 0 1 8 7.1Zm0-2.35a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8Z"/></svg>';
+  function attachInfoPopover(btn, spec) {
+    if (!btn || !spec) return;
+    const readParagraphs = () => {
+      const p = spec.paragraphs;
+      return (typeof p === "function" ? p() : p) || [];
+    };
+    btn.setAttribute("aria-label", spec.aria || "More information");
+    let pop = null;
+    let hideTimer = null;
+    const hostEl = () => btn.closest("dialog") || btn.closest(".jar-dialog__card") || document.body;
+    function ensurePop() {
+      if (pop) return pop;
+      pop = document.createElement("div");
+      pop.className = "jar-setting-info-popover";
+      pop.setAttribute("role", "tooltip");
+      pop.hidden = true;
+      for (const item of readParagraphs()) {
+        if (item && item.head) {
+          const h = document.createElement("p");
+          h.className = "jar-setting-info-head";
+          h.textContent = item.head;
+          pop.appendChild(h);
+        }
+        const p = document.createElement("p");
+        p.className = "jar-setting-info-tip";
+        p.textContent = item && item.body != null ? item.body : item;
+        pop.appendChild(p);
+      }
+      hostEl().appendChild(pop);
+      pop.addEventListener("mouseenter", () => clearTimeout(hideTimer));
+      pop.addEventListener("mouseleave", scheduleHide);
+      return pop;
+    }
+    function positionPop() {
+      const el9 = ensurePop();
+      el9.hidden = false;
+      el9.classList.remove("is-visible", "tooltip-spout-left", "tooltip-spout-right");
+      el9.style.visibility = "hidden";
+      el9.style.left = "0";
+      el9.style.top = "0";
+      const br = btn.getBoundingClientRect();
+      const gap = 6;
+      const pw = el9.offsetWidth;
+      const ph = el9.offsetHeight;
+      let left = br.right + gap;
+      let top = br.top + (br.height - ph) / 2;
+      let flipped = false;
+      if (left + pw > window.innerWidth - 12) {
+        left = br.left - gap - pw;
+        flipped = true;
+      }
+      if (top + ph > window.innerHeight - 12) top = window.innerHeight - 12 - ph;
+      if (top < 12) top = 12;
+      el9.style.position = "fixed";
+      el9.style.left = left + "px";
+      el9.style.top = top + "px";
+      el9.classList.add(flipped ? "tooltip-spout-right" : "tooltip-spout-left");
+      const anchorY = Math.max(10, Math.min(ph - 10, br.top + br.height / 2 - top));
+      el9.style.setProperty("--tooltip-arrow-y", anchorY + "px");
+      el9.style.visibility = "";
+      requestAnimationFrame(() => el9.classList.add("is-visible"));
+    }
+    function show3() {
+      clearTimeout(hideTimer);
+      positionPop();
+    }
+    function scheduleHide() {
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => {
+        if (!pop) return;
+        pop.classList.remove("is-visible");
+        pop.hidden = true;
+      }, 120);
+    }
+    btn.addEventListener("mouseenter", show3);
+    btn.addEventListener("mouseleave", scheduleHide);
+    btn.addEventListener("focusin", show3);
+    btn.addEventListener("focusout", scheduleHide);
+  }
+  function infoButton(spec, extraClass) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "jar-setting-info" + (extraClass ? " " + extraClass : "");
+    btn.innerHTML = INFO_SVG;
+    attachInfoPopover(btn, spec);
+    return btn;
+  }
 
   // js/ui/settings-ui.mjs
   var global43 = globalThis;
@@ -26549,10 +26815,10 @@ ${blocks.join("\n\n")}`;
         trigger.classList.toggle("is-invalid", touchedFrom && !hasFrom);
         expansion.classList.toggle("is-invalid", touchedTo && !hasTo);
       }
-      function applyField(field, value) {
+      function applyField(field2, value) {
         var prevFrom = row.from;
         var prevTo = row.to;
-        if (field === "from") {
+        if (field2 === "from") {
           touchedFrom = true;
           var nextFrom = String(value || "").trim();
           if (nextFrom && findDuplicate(nextFrom, row.id)) {
@@ -26685,7 +26951,7 @@ ${blocks.join("\n\n")}`;
     return toggle6.input;
   }
   var BACKSLASH = String.fromCharCode(92);
-  var SETTING_INFO_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.25"/><path fill="currentColor" d="M8 7.1a.75.75 0 0 1 .75.75v3.3a.75.75 0 1 1-1.5 0v-3.3A.75.75 0 0 1 8 7.1Zm0-2.35a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8Z"/></svg>';
+  var SETTING_INFO_SVG = INFO_SVG;
   function chordFacts() {
     var E3 = typeof BelEditor !== "undefined" ? BelEditor : null;
     if (!E3 || typeof E3.reservedChordFacts !== "function") return null;
@@ -26752,95 +27018,7 @@ ${blocks.join("\n\n")}`;
       return out;
     }
   };
-  function attachSettingInfoTooltip(btn, spec) {
-    if (!btn || !spec) return;
-    var readParagraphs = function() {
-      var p = spec.paragraphs;
-      return (typeof p === "function" ? p() : p) || [];
-    };
-    var aria = spec.aria || "More information";
-    btn.setAttribute("aria-label", aria);
-    var pop = null;
-    var hideTimer = null;
-    function hostEl() {
-      return btn.closest("dialog") || btn.closest(".jar-dialog__card") || document.body;
-    }
-    function ensurePop() {
-      if (pop) return pop;
-      pop = document.createElement("div");
-      pop.className = "jar-setting-info-popover";
-      pop.setAttribute("role", "tooltip");
-      pop.hidden = true;
-      var paragraphs = readParagraphs();
-      for (var i = 0; i < paragraphs.length; i++) {
-        var item = paragraphs[i];
-        if (item && item.head) {
-          var h = document.createElement("p");
-          h.className = "jar-setting-info-head";
-          h.textContent = item.head;
-          pop.appendChild(h);
-        }
-        var p = document.createElement("p");
-        p.className = "jar-setting-info-tip";
-        p.textContent = item && item.body != null ? item.body : item;
-        pop.appendChild(p);
-      }
-      hostEl().appendChild(pop);
-      pop.addEventListener("mouseenter", function() {
-        clearTimeout(hideTimer);
-      });
-      pop.addEventListener("mouseleave", scheduleHide);
-      return pop;
-    }
-    function positionPop() {
-      var el9 = ensurePop();
-      el9.hidden = false;
-      el9.classList.remove("is-visible", "tooltip-spout-left", "tooltip-spout-right");
-      el9.style.visibility = "hidden";
-      el9.style.left = "0";
-      el9.style.top = "0";
-      var br = btn.getBoundingClientRect();
-      var gap = 6;
-      var pw = el9.offsetWidth;
-      var ph = el9.offsetHeight;
-      var left = br.right + gap;
-      var top = br.top + (br.height - ph) / 2;
-      var flipped = false;
-      if (left + pw > window.innerWidth - 12) {
-        left = br.left - gap - pw;
-        flipped = true;
-      }
-      if (top + ph > window.innerHeight - 12) top = window.innerHeight - 12 - ph;
-      if (top < 12) top = 12;
-      el9.style.position = "fixed";
-      el9.style.left = left + "px";
-      el9.style.top = top + "px";
-      el9.classList.add(flipped ? "tooltip-spout-right" : "tooltip-spout-left");
-      var anchorY = br.top + br.height / 2 - top;
-      anchorY = Math.max(10, Math.min(ph - 10, anchorY));
-      el9.style.setProperty("--tooltip-arrow-y", anchorY + "px");
-      el9.style.visibility = "";
-      requestAnimationFrame(function() {
-        el9.classList.add("is-visible");
-      });
-    }
-    function show3() {
-      clearTimeout(hideTimer);
-      positionPop();
-    }
-    function scheduleHide() {
-      clearTimeout(hideTimer);
-      hideTimer = setTimeout(function() {
-        if (!pop) return;
-        pop.classList.remove("is-visible");
-        pop.hidden = true;
-      }, 120);
-    }
-    btn.addEventListener("mouseenter", show3);
-    btn.addEventListener("mouseleave", scheduleHide);
-    btn.addEventListener("focusin", show3);
-    btn.addEventListener("focusout", scheduleHide);
-  }
+  var attachSettingInfoTooltip = attachInfoPopover;
   function ensureSettingsDialog() {
     if (settingsDialogEl) return settingsDialogEl;
     var p0 = persist();
@@ -28691,8 +28869,8 @@ ${blocks.join("\n\n")}`;
         flashEl(target);
         if (hit.kind === "alias") {
           var sel = hit.focus === "to" ? ".jar-alias__input--expansion" : ".jar-alias__input--trigger";
-          var field = target.querySelector(sel);
-          if (field) field.focus();
+          var field2 = target.querySelector(sel);
+          if (field2) field2.focus();
         }
       });
     }
@@ -28869,12 +29047,12 @@ ${blocks.join("\n\n")}`;
     return global46.HarpoonGlyphs || null;
   }
   function displayBeluga2(text) {
-    var g24 = glyphs();
-    return g24 ? g24.displayBeluga(text) : String(text == null ? "" : text);
+    var g25 = glyphs();
+    return g25 ? g25.displayBeluga(text) : String(text == null ? "" : text);
   }
   function compactTypeLabel2(box) {
-    var g24 = glyphs();
-    return g24 ? g24.compactTypeLabel(box) : norm(box);
+    var g25 = glyphs();
+    return g25 ? g25.compactTypeLabel(box) : norm(box);
   }
   function trunc(s, max) {
     s = String(s == null ? "" : s);
@@ -29155,10 +29333,10 @@ ${blocks.join("\n\n")}`;
     if (n.type === "ghost") return SIZE.ghost.label;
     return SIZE.move.label;
   }
-  function renderNodeBody(g24, n, pw, h, clipId) {
+  function renderNodeBody(g25, n, pw, h, clipId) {
     var isArm = n.type === "arm";
     var rx = isArm ? 6 : 8;
-    g24.appendChild(el3("rect", {
+    g25.appendChild(el3("rect", {
       x: -pw / 2,
       y: -h / 2,
       width: pw,
@@ -29173,16 +29351,16 @@ ${blocks.join("\n\n")}`;
       "clip-path": "url(#" + clipId + ")"
     });
     text.textContent = label;
-    g24.appendChild(text);
+    g25.appendChild(text);
     if (n.closed) {
-      g24.appendChild(el3("circle", {
+      g25.appendChild(el3("circle", {
         cx: pw / 2 - 9,
         cy: -h / 2 + 9,
         r: 3,
         class: "hpt-status hpt-status--done"
       }));
     } else if (n.open && n.type === "move") {
-      g24.appendChild(el3("circle", {
+      g25.appendChild(el3("circle", {
         cx: pw / 2 - 9,
         cy: -h / 2 + 9,
         r: 3,
@@ -29191,8 +29369,8 @@ ${blocks.join("\n\n")}`;
     }
   }
   function looksLikeType(s) {
-    var g24 = glyphs();
-    if (g24 && typeof g24.looksLikeBeluga === "function") return g24.looksLikeBeluga(s);
+    var g25 = glyphs();
+    if (g25 && typeof g25.looksLikeBeluga === "function") return g25.looksLikeBeluga(s);
     return /(\|-|⊢|\[)/.test(String(s || ""));
   }
   function highlightInto(host2, text, kind) {
@@ -29352,24 +29530,24 @@ ${blocks.join("\n\n")}`;
     });
     var selectedG = null;
     var selectedId = opts.selectedId || null;
-    function select(n, g24) {
+    function select(n, g25) {
       if (selectedG) selectedG.classList.remove("is-selected");
-      selectedG = g24;
-      if (g24) g24.classList.add("is-selected");
+      selectedG = g25;
+      if (g25) g25.classList.add("is-selected");
       if (opts.onSelect) opts.onSelect(n);
     }
     nodes.forEach(function(n, idx) {
       var pw = n.w;
       var h = n.h;
-      var g24 = el3("g", {
+      var g25 = el3("g", {
         class: "hpt-node hpt-node--" + (n.kind || n.type) + (n.type === "ghost" ? " is-ghost" : ""),
         transform: "translate(" + n.x + "," + n.y + ")",
         "data-node-id": String(n.id),
         tabindex: "0",
         role: "button"
       });
-      g24.style.transitionDelay = Math.min(idx * 20, 600) + "ms";
-      renderNodeBody(g24, n, pw, h, n._clipId);
+      g25.style.transitionDelay = Math.min(idx * 20, 600) + "ms";
+      renderNodeBody(g25, n, pw, h, n._clipId);
       if (mode !== "space" && n.altCount > 0 && n.type === "move") {
         var bw = 20;
         var bh = 13;
@@ -29380,7 +29558,7 @@ ${blocks.join("\n\n")}`;
         var ct = el3("text", { x: bw / 2, y: bh - 4, class: "hpt-altcount-text" });
         ct.textContent = "+" + n.altCount;
         chip.appendChild(ct);
-        g24.appendChild(chip);
+        g25.appendChild(chip);
       }
       var ariaTip;
       if (n.type === "ghost" && n.ghost) {
@@ -29390,26 +29568,26 @@ ${blocks.join("\n\n")}`;
       }
       if (global46.Tooltips && typeof global46.Tooltips.setRich === "function") {
         (function(node) {
-          global46.Tooltips.setRich(g24, function() {
+          global46.Tooltips.setRich(g25, function() {
             return buildNodeTipFragment(node, mode);
           }, ariaTip);
         })(n);
       } else {
         var title = document.createElementNS(SVGNS, "title");
         title.textContent = ariaTip;
-        g24.appendChild(title);
+        g25.appendChild(title);
       }
-      g24.addEventListener("click", function() {
-        select(n, g24);
+      g25.addEventListener("click", function() {
+        select(n, g25);
       });
-      g24.addEventListener("keydown", function(ev) {
+      g25.addEventListener("keydown", function(ev) {
         if (ev.key === "Enter" || ev.key === " ") {
           ev.preventDefault();
-          select(n, g24);
+          select(n, g25);
         }
       });
-      scene.appendChild(g24);
-      if (selectedId && n.id === selectedId) select(n, g24);
+      scene.appendChild(g25);
+      if (selectedId && n.id === selectedId) select(n, g25);
     });
     function applyVB() {
       svg.setAttribute("viewBox", vb.x + " " + vb.y + " " + vb.w + " " + vb.h);
@@ -29469,8 +29647,8 @@ ${blocks.join("\n\n")}`;
     container.textContent = "";
     container.appendChild(svg);
     if (opts.instant) {
-      svg.querySelectorAll(".hpt-node").forEach(function(g24) {
-        g24.style.transitionDelay = "0ms";
+      svg.querySelectorAll(".hpt-node").forEach(function(g25) {
+        g25.style.transitionDelay = "0ms";
       });
       var pills = svg.querySelectorAll(".hpt-node");
       if (pills.length) pills[pills.length - 1].style.transitionDelay = "30ms";
@@ -29503,13 +29681,13 @@ ${blocks.join("\n\n")}`;
     var ICON_ARROW_RIGHT2 = deps.ICON_ARROW_RIGHT;
     var ICON_ALERT2 = deps.ICON_ALERT;
     function normalizeGlyphs2(text) {
-      var g24 = global47.HarpoonGlyphs;
-      if (g24) return g24.fallbackNormalize(text);
+      var g25 = global47.HarpoonGlyphs;
+      if (g25) return g25.fallbackNormalize(text);
       return String(text == null ? "" : text).replace(/\|-#/g, "\u22A2#").replace(/\|-/g, "\u22A2").replace(/=>/g, "\u21D2").replace(/->/g, "\u2192");
     }
     function displayType3(typeStr) {
-      var g24 = global47.HarpoonGlyphs;
-      if (g24) return g24.displayBeluga(typeStr);
+      var g25 = global47.HarpoonGlyphs;
+      if (g25) return g25.displayBeluga(typeStr);
       var ed = E3();
       if (ed && typeof ed.normalizeType === "function") return ed.normalizeType(typeStr);
       return normalizeGlyphs2(typeStr);
@@ -29804,12 +29982,12 @@ ${blocks.join("\n\n")}`;
     };
     function goalHeadFromGoal(goal) {
       if (!goal) return null;
-      var g24 = String(goal).trim();
-      if (g24[0] === "[" && g24[g24.length - 1] === "]" || g24[0] === "(" && g24[g24.length - 1] === ")") {
-        g24 = g24.slice(1, -1).trim();
+      var g25 = String(goal).trim();
+      if (g25[0] === "[" && g25[g25.length - 1] === "]" || g25[0] === "(" && g25[g25.length - 1] === ")") {
+        g25 = g25.slice(1, -1).trim();
       }
-      var m = g24.match(/(?:\|-|⊢|\|)\s*([\s\S]*)$/);
-      var concl = (m ? m[1] : g24).trim();
+      var m = g25.match(/(?:\|-|⊢|\|)\s*([\s\S]*)$/);
+      var concl = (m ? m[1] : g25).trim();
       var head = concl.split(/\s+/)[0];
       return head || null;
     }
@@ -31001,8 +31179,8 @@ ${blocks.join("\n\n")}`;
       return String(reason).replace(/^File\s+"[^"]*",\s*line\s+\d+,\s*column\s+\d+\s*/i, "").replace(/^Error:\s*/i, "").trim();
     }
     function belugaText(s) {
-      var g24 = globalThis.HarpoonGlyphs;
-      return g24 ? g24.displayBeluga(s) : String(s == null ? "" : s);
+      var g25 = globalThis.HarpoonGlyphs;
+      return g25 ? g25.displayBeluga(s) : String(s == null ? "" : s);
     }
     var STUCK_REASON = {
       "no-move": "no move certified",
@@ -31073,24 +31251,24 @@ ${blocks.join("\n\n")}`;
             return byKey[k];
           });
         };
-        var addGroup = function(g24) {
-          var li = el9("li", "harpoon-stuck-tried-row is-" + g24.verdict);
-          li.appendChild(el9("span", "hpt-card-kind hpt-kind--" + g24.kind, g24.kind));
+        var addGroup = function(g25) {
+          var li = el9("li", "harpoon-stuck-tried-row is-" + g25.verdict);
+          li.appendChild(el9("span", "hpt-card-kind hpt-kind--" + g25.kind, g25.kind));
           var hd = el9("code", "harpoon-stuck-tried-head");
-          renderSource2(hd, g24.heads[0]);
+          renderSource2(hd, g25.heads[0]);
           li.appendChild(hd);
-          if (g24.heads.length > 1) {
-            var more = el9("span", "harpoon-stuck-tried-more", "+" + (g24.heads.length - 1));
-            setTip2(more, g24.heads.map(belugaText).join("\n"), { ariaLabel: false });
+          if (g25.heads.length > 1) {
+            var more = el9("span", "harpoon-stuck-tried-more", "+" + (g25.heads.length - 1));
+            setTip2(more, g25.heads.map(belugaText).join("\n"), { ariaLabel: false });
             more.setAttribute(
               "aria-label",
-              g24.heads.length + " candidates rejected with this objection"
+              g25.heads.length + " candidates rejected with this objection"
             );
             li.appendChild(more);
           }
-          if (g24.reason) {
-            var rn = el9("span", "harpoon-stuck-tried-reason", g24.reason);
-            setTip2(rn, g24.reason, { ariaLabel: false });
+          if (g25.reason) {
+            var rn = el9("span", "harpoon-stuck-tried-reason", g25.reason);
+            setTip2(rn, g25.reason, { ariaLabel: false });
             li.appendChild(rn);
           }
           list3.appendChild(li);
@@ -31477,9 +31655,9 @@ ${blocks.join("\n\n")}`;
       banner.appendChild(el9("div", "hpt-detail-name", name));
       mount4.appendChild(banner);
       if (na.goalType) {
-        var g24 = el9("div", "hpt-detail-goal");
-        renderType4(g24, na.goalType);
-        mount4.appendChild(detailSection("Theorem", g24));
+        var g25 = el9("div", "hpt-detail-goal");
+        renderType4(g25, na.goalType);
+        mount4.appendChild(detailSection("Theorem", g25));
       }
       var snap = na.theoremSnapshot;
       if (snap && (snap.premiseCount || snap.totality)) {
@@ -31499,9 +31677,9 @@ ${blocks.join("\n\n")}`;
       } else if (na.complete) {
         status2.appendChild(el9("div", "hpt-detail-status-main", autoVerdictTitle(na)));
         var sc = (na.steps || []).length;
-        var line2 = sc ? sc + (sc === 1 ? " step" : " steps") : "";
-        if (na.checks) line2 += (line2 ? " \xB7 " : "") + na.checks + (na.checks === 1 ? " check" : " checks");
-        if (line2) status2.appendChild(el9("div", "hpt-detail-status-sub", line2));
+        var line3 = sc ? sc + (sc === 1 ? " step" : " steps") : "";
+        if (na.checks) line3 += (line3 ? " \xB7 " : "") + na.checks + (na.checks === 1 ? " check" : " checks");
+        if (line3) status2.appendChild(el9("div", "hpt-detail-status-sub", line3));
       } else {
         status2.appendChild(el9("div", "hpt-detail-status-main", autoVerdictTitle(na)));
         var sub = autoSubtext(na);
@@ -31586,14 +31764,14 @@ ${blocks.join("\n\n")}`;
         }
       ];
       var wrap = el9("div", "hpt-alt-tray");
-      groups.forEach(function(g24) {
+      groups.forEach(function(g25) {
         var rows2 = tried.filter(function(v) {
-          return v.verdict === g24.key;
+          return v.verdict === g25.key;
         });
         if (!rows2.length) return;
-        var sec = el9("div", "hpt-alt-group is-" + g24.key);
-        var groupLabel = el9("div", "hpt-alt-group-label", g24.label + " (" + rows2.length + ")");
-        if (g24.tip) setTip2(groupLabel, g24.tip);
+        var sec = el9("div", "hpt-alt-group is-" + g25.key);
+        var groupLabel = el9("div", "hpt-alt-group-label", g25.label + " (" + rows2.length + ")");
+        if (g25.tip) setTip2(groupLabel, g25.tip);
         sec.appendChild(groupLabel);
         var list3 = el9("ul", "hpt-detail-tried");
         rows2.forEach(function(v) {
@@ -31868,8 +32046,8 @@ ${blocks.join("\n\n")}`;
       return { verb: base.verb, arg, tip: base.tip, meta };
     }
     function displayGoal(s) {
-      var g24 = globalThis.HarpoonGlyphs;
-      return g24 ? g24.displayBeluga(s) : String(s == null ? "" : s);
+      var g25 = globalThis.HarpoonGlyphs;
+      return g25 ? g25.displayBeluga(s) : String(s == null ? "" : s);
     }
     function moveHeadText(text) {
       return String(text || "").split("\n")[0].replace(/\s+/g, " ").trim().slice(0, 90);
@@ -31913,11 +32091,11 @@ ${blocks.join("\n\n")}`;
       foot.addEventListener("click", function(e) {
         e.preventDefault();
         e.stopPropagation();
-        var open12 = row.classList.toggle("is-expanded");
-        foot.setAttribute("aria-expanded", open12 ? "true" : "false");
-        setTip2(foot, open12 ? "Hide the full term" : "Show the full term");
+        var open13 = row.classList.toggle("is-expanded");
+        foot.setAttribute("aria-expanded", open13 ? "true" : "false");
+        setTip2(foot, open13 ? "Hide the full term" : "Show the full term");
         var full = row.querySelector(".harpoon-lab-move-term");
-        if (open12 && !full) {
+        if (open13 && !full) {
           var term = el9("div", "harpoon-lab-move-term");
           renderSource2(term, mv.text);
           row.appendChild(term);
@@ -32730,7 +32908,7 @@ ${blocks.join("\n\n")}`;
           box.appendChild(place3);
           if (commit.status === "checking") this.updateCommitPlace();
         }
-        var open12 = st ? st.holes.length : 0;
+        var open13 = st ? st.holes.length : 0;
         var bar = el9("div", "harpoon-lab-bar");
         var status2 = el9("div", "harpoon-lab-status");
         var dot = el9("span", "harpoon-lab-status-dot" + (complete2 ? " is-done" : ""));
@@ -32740,7 +32918,7 @@ ${blocks.join("\n\n")}`;
         status2.appendChild(el9(
           "span",
           "harpoon-lab-status-text",
-          complete2 ? "Proven" : open12 === 1 ? "1 goal" : open12 + " goals"
+          complete2 ? "Proven" : open13 === 1 ? "1 goal" : open13 + " goals"
         ));
         bar.appendChild(status2);
         var actions = el9("div", "harpoon-lab-bar-actions");
@@ -32806,7 +32984,7 @@ ${blocks.join("\n\n")}`;
           stage += 1;
         }
       } else {
-        var open12 = st ? st.holes.length : 0;
+        var open13 = st ? st.holes.length : 0;
         var bar = el9("div", "harpoon-lab-bar");
         var status2 = el9("div", "harpoon-lab-status");
         var dot = el9("span", "harpoon-lab-status-dot" + (complete2 ? " is-done" : ""));
@@ -32816,7 +32994,7 @@ ${blocks.join("\n\n")}`;
         status2.appendChild(el9(
           "span",
           "harpoon-lab-status-text",
-          complete2 ? "Proven" : open12 === 1 ? "1 goal" : open12 + " goals"
+          complete2 ? "Proven" : open13 === 1 ? "1 goal" : open13 + " goals"
         ));
         bar.appendChild(status2);
         var actions = el9("div", "harpoon-lab-bar-actions");
@@ -33208,13 +33386,13 @@ ${blocks.join("\n\n")}`;
     }
     return typeof P3.getFileText === "function" ? P3.getFileText(fileId) || "" : "";
   }
-  function lineColToOffset(text, line2, col) {
+  function lineColToOffset(text, line3, col) {
     var lines = text.split("\n");
     var offset = 0;
-    for (var i = 0; i < line2 - 1 && i < lines.length; i += 1) {
+    for (var i = 0; i < line3 - 1 && i < lines.length; i += 1) {
       offset += lines[i].length + 1;
     }
-    var lineText = lines[line2 - 1] || "";
+    var lineText = lines[line3 - 1] || "";
     var c = Math.max(0, (col || 1) - 1);
     return offset + Math.min(c, lineText.length);
   }
@@ -33244,11 +33422,11 @@ ${blocks.join("\n\n")}`;
     var qIdx = body.indexOf("?");
     if (qIdx < 0) return null;
     var before = docText.slice(0, bodyStart + qIdx);
-    var line2 = before.split("\n").length;
+    var line3 = before.split("\n").length;
     var lastNl = before.lastIndexOf("\n");
     var col = before.length - (lastNl < 0 ? 0 : lastNl + 1) + 1;
     var off = bodyStart + qIdx;
-    return { hole: { line: line2, col, name: null }, from: off, to: off + 1 };
+    return { hole: { line: line3, col, name: null }, from: off, to: off + 1 };
   }
   function noteOrcaFinished(session, complete2, stuck, startedAt) {
     var N = global51.Notifications;
@@ -33757,7 +33935,7 @@ ${blocks.join("\n\n")}`;
     var ed = E();
     if (!ed || !output2 || !prep || !prep.hit || !this.nativeAuto) return;
     var holes = typeof ed.parseHoles === "function" ? ed.parseHoles(output2) : [];
-    var line2 = prep.hit.hole.line;
+    var line3 = prep.hit.hole.line;
     var col = prep.hit.hole.col || 1;
     var match = null;
     if (typeof ed.mapProveHolesToDocHits === "function") {
@@ -33769,7 +33947,7 @@ ${blocks.join("\n\n")}`;
       );
       for (var m = 0; m < mapped.length; m++) {
         var mh = mapped[m];
-        if (mh.line === line2 && (mh.col || 1) === col && mh.goal) {
+        if (mh.line === line3 && (mh.col || 1) === col && mh.goal) {
           match = mh;
           break;
         }
@@ -33777,7 +33955,7 @@ ${blocks.join("\n\n")}`;
     }
     for (var i = 0; !match && i < holes.length; i++) {
       var h = holes[i];
-      if (h.line === line2 && (h.col || 1) === col && h.goal) {
+      if (h.line === line3 && (h.col || 1) === col && h.goal) {
         match = h;
         break;
       }
@@ -34168,7 +34346,7 @@ ${blocks.join("\n\n")}`;
     var self = this;
     var body = this.bodyEl;
     if (!body) return;
-    var open12 = m.subgoals && m.subgoals.length || 0;
+    var open13 = m.subgoals && m.subgoals.length || 0;
     var bar = el4("div", "harpoon-lab-bar");
     var status2 = el4("div", "harpoon-lab-status");
     var dot = el4("span", "harpoon-lab-status-dot" + (m.complete ? " is-done" : ""));
@@ -34179,10 +34357,10 @@ ${blocks.join("\n\n")}`;
     var label = el4("span", "harpoon-lab-status-text");
     if (m.complete) {
       label.textContent = "Proven";
-    } else if (open12 === 1) {
+    } else if (open13 === 1) {
       label.textContent = "1 goal";
     } else {
-      label.textContent = open12 + " goals";
+      label.textContent = open13 + " goals";
     }
     status2.appendChild(label);
     bar.appendChild(status2);
@@ -35137,13 +35315,13 @@ ${blocks.join("\n\n")}`;
     });
   }
   function normalizeGlyphs(text) {
-    var g24 = global53.HarpoonGlyphs;
-    if (g24) return g24.fallbackNormalize(text);
+    var g25 = global53.HarpoonGlyphs;
+    if (g25) return g25.fallbackNormalize(text);
     return String(text == null ? "" : text).replace(/\|-#/g, "\u22A2#").replace(/\|-/g, "\u22A2").replace(/=>/g, "\u21D2").replace(/->/g, "\u2192");
   }
   function displayType2(typeStr) {
-    var g24 = global53.HarpoonGlyphs;
-    if (g24) return g24.displayBeluga(typeStr);
+    var g25 = global53.HarpoonGlyphs;
+    if (g25) return g25.displayBeluga(typeStr);
     var ed = E2();
     if (ed && typeof ed.normalizeType === "function") return ed.normalizeType(typeStr);
     return normalizeGlyphs(typeStr);
@@ -35192,9 +35370,9 @@ ${blocks.join("\n\n")}`;
     } else if (st === "pending") {
       st = "loading";
     }
-    var g24 = goal || "";
-    if (g24) g24 = displayType2(g24).replace(/\s+/g, "");
-    return st + ":" + g24;
+    var g25 = goal || "";
+    if (g25) g25 = displayType2(g25).replace(/\s+/g, "");
+    return st + ":" + g25;
   }
   function modelRenderKey(model) {
     if (!model || !model.totalCount) return "";
@@ -35443,12 +35621,12 @@ ${blocks.join("\n\n")}`;
     return declTextCache[fileId];
   }
   function declForEntry(entry) {
-    var line2 = entry && entry.hit && entry.hit.hole && entry.hit.hole.line;
-    if (!line2) return null;
+    var line3 = entry && entry.hit && entry.hit.hole && entry.hit.hole.line;
+    if (!line3) return null;
     var text = fileTextFor(entry.fileId);
     if (!text) return null;
     var lines = text.split(/\r?\n/);
-    for (var i = Math.min(line2, lines.length) - 1; i >= 0; i -= 1) {
+    for (var i = Math.min(line3, lines.length) - 1; i >= 0; i -= 1) {
       var m = DECL_LINE.exec(lines[i]);
       if (m) return { kw: m[1], name: m[2] };
     }
@@ -35804,21 +35982,21 @@ ${blocks.join("\n\n")}`;
     var detail2 = [];
     var sawFailed = false;
     for (var i = 0; i < lines.length; i++) {
-      var line2 = lines[i].trim();
-      if (!line2 || line2 === ";") continue;
-      if (/^-\s*Error in query\s*:\s*/i.test(line2)) {
-        line2 = line2.replace(/^-\s*Error in query\s*:\s*/i, "").trim();
+      var line3 = lines[i].trim();
+      if (!line3 || line3 === ";") continue;
+      if (/^-\s*Error in query\s*:\s*/i.test(line3)) {
+        line3 = line3.replace(/^-\s*Error in query\s*:\s*/i, "").trim();
       }
-      if (/^-\s*Failed to execute command\.?$/i.test(line2)) {
+      if (/^-\s*Failed to execute command\.?$/i.test(line3)) {
         if (sawFailed) continue;
         sawFailed = true;
         continue;
       }
-      if (/^-\s*Error\b/i.test(line2) && !/^Error:/i.test(line2)) {
-        line2 = line2.replace(/^-\s*Error\s*:\s*/i, "").trim();
-        if (/^-\s*Failed to execute command\.?$/i.test(line2)) continue;
+      if (/^-\s*Error\b/i.test(line3) && !/^Error:/i.test(line3)) {
+        line3 = line3.replace(/^-\s*Error\s*:\s*/i, "").trim();
+        if (/^-\s*Failed to execute command\.?$/i.test(line3)) continue;
       }
-      if (line2) detail2.push(line2);
+      if (line3) detail2.push(line3);
     }
     var body = polishBelugaErrorDetail(detail2.join("\n"));
     return {
@@ -35881,8 +36059,8 @@ ${blocks.join("\n\n")}`;
     let error = false;
     let first = null;
     let inHoles = false;
-    for (const line2 of lines) {
-      const t = line2.trim();
+    for (const line3 of lines) {
+      const t = line3.trim();
       if (!t || /^Done\.?$/.test(t) || t === ";") continue;
       if (/^##\s/.test(t)) {
         inHoles = /##\s*Holes:/i.test(t);
@@ -36655,22 +36833,7 @@ ${blocks.join("\n\n")}`;
   }
 
   // js/persist/sync/http-transport.mjs
-  var METHODS = [
-    "heads",
-    "head",
-    "blobs",
-    "missing",
-    "putBlobs",
-    "commit",
-    "remove",
-    "settings",
-    "commitSettings",
-    "versions",
-    "version",
-    "shares",
-    "share",
-    "unshare"
-  ];
+  var METHODS = TRANSPORT_METHODS;
   var TIMEOUT_MS = 3e4;
   var TEXTS_TIMEOUT_MS = 12e4;
   var CARRIES_TEXTS = /* @__PURE__ */ new Set(["blobs", "putBlobs"]);
@@ -37078,6 +37241,45 @@ ${blocks.join("\n\n")}`;
       return false;
     }
   }
+  async function offerHandOvers() {
+    const P3 = g15.Persist;
+    if (!P3 || typeof P3.projectPeople !== "function") return true;
+    const mine = (typeof P3.projects === "function" ? P3.projects() : []).filter((p) => !p.sharedBy);
+    for (const p of mine) {
+      let people = null;
+      try {
+        people = await P3.projectPeople(p.id);
+      } catch (_) {
+        people = null;
+      }
+      const others = people && people.members ? people.members.map((m) => m.handle) : [];
+      if (!others.length) continue;
+      const choice = await g15.PromptDialog.open({
+        ariaLabel: "Give the project away",
+        subject: p.name,
+        message: others.length === 1 ? "Give this project to @" + others[0] + "?" : "Give this project to one of the people on it?",
+        note: "Otherwise it is deleted for them too, with your account.",
+        buttons: [
+          ...others.map((h) => ({ action: "give:" + h, label: "Give to @" + h, variant: "secondary" })),
+          { action: "delete", label: "Delete it", variant: "ghost" }
+        ]
+      });
+      if (choice === null) return false;
+      if (choice.startsWith("give:")) {
+        let res = null;
+        try {
+          res = await P3.handOver(p.id, choice.slice(5));
+        } catch (_) {
+          res = null;
+        }
+        if (!res || !res.ok) {
+          toast3("error", "Couldn\u2019t give \u201C" + p.name + "\u201D away. Nothing was deleted.");
+          return false;
+        }
+      }
+    }
+    return true;
+  }
   async function deleteAccount() {
     if (!user) return;
     const who = user;
@@ -37096,6 +37298,7 @@ ${blocks.join("\n\n")}`;
       toast3("error", "You\u2019re offline. Deleting your account needs BelJar\u2019s server.");
       return;
     }
+    if (!await offerHandOvers()) return;
     await P3.stopSync({ hold: true });
     let deleted = false;
     try {
@@ -37377,13 +37580,13 @@ ${blocks.join("\n\n")}`;
   }
   function sidesOf(c) {
     const App = g16.App;
-    const open12 = App && typeof App.openConflictSides === "function" ? App.openConflictSides(c.pid, c.fid) : null;
-    return open12 || g16.Persist.conflictSides(c.pid, c.fid);
+    const open13 = App && typeof App.openConflictSides === "function" ? App.openConflictSides(c.pid, c.fid) : null;
+    return open13 || g16.Persist.conflictSides(c.pid, c.fid);
   }
   function resolveDifference(c, choice) {
     const App = g16.App;
-    const open12 = App && typeof App.resolveOpenConflict === "function" ? App.resolveOpenConflict(c.pid, c.fid, choice) : null;
-    if (open12 !== null && open12 !== void 0) return open12;
+    const open13 = App && typeof App.resolveOpenConflict === "function" ? App.resolveOpenConflict(c.pid, c.fid, choice) : null;
+    if (open13 !== null && open13 !== void 0) return open13;
     return g16.Persist.resolveStoredConflict(c.pid, c.fid, choice);
   }
   function gapWords(count) {
@@ -37404,10 +37607,10 @@ ${blocks.join("\n\n")}`;
         box.appendChild(gap);
         continue;
       }
-      const line2 = el6("div", "review-diff__line is-" + r.kind);
-      line2.appendChild(el6("span", "review-diff__mark", r.kind === "theirs" ? "\u2212" : r.kind === "mine" ? "+" : ""));
-      line2.appendChild(el6("span", "review-diff__text", r.text || " "));
-      box.appendChild(line2);
+      const line3 = el6("div", "review-diff__line is-" + r.kind);
+      line3.appendChild(el6("span", "review-diff__mark", r.kind === "theirs" ? "\u2212" : r.kind === "mine" ? "+" : ""));
+      line3.appendChild(el6("span", "review-diff__text", r.text || " "));
+      box.appendChild(line3);
     }
     return box;
   }
@@ -37561,10 +37764,10 @@ ${blocks.join("\n\n")}`;
     head.appendChild(actions);
     section.appendChild(head);
     for (const f of p.files) {
-      const line2 = el7("div", "review__change");
-      line2.appendChild(el7("span", "review__path", f.path));
-      line2.appendChild(el7("span", "review__kind", CHANGE_WORDS[f.change]));
-      section.appendChild(line2);
+      const line3 = el7("div", "review__change");
+      line3.appendChild(el7("span", "review__path", f.path));
+      line3.appendChild(el7("span", "review__kind", CHANGE_WORDS[f.change]));
+      section.appendChild(line3);
       const theirs = side.texts && side.texts[f.fid];
       if (f.change === "edited" && typeof theirs === "string") {
         section.appendChild(diffNode(theirs, P3.projectFileText(p.pid, f.fid)));
@@ -37680,11 +37883,11 @@ ${blocks.join("\n\n")}`;
     return state3 === "offline" ? "offline" : "synced";
   }
   function cloudSvg(look) {
-    const open12 = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+    const open13 = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
     if (look === "offline") {
-      return open12 + '<mask id="sync-cloud-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/><path d="' + SLASH + '" stroke="#000" stroke-width="5"/></mask><path d="' + CLOUD + '" mask="url(#sync-cloud-cut)"/><path class="sync-cloud__mark" d="' + SLASH + '"/></svg>';
+      return open13 + '<mask id="sync-cloud-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/><path d="' + SLASH + '" stroke="#000" stroke-width="5"/></mask><path d="' + CLOUD + '" mask="url(#sync-cloud-cut)"/><path class="sync-cloud__mark" d="' + SLASH + '"/></svg>';
     }
-    return open12 + '<path d="' + CLOUD + '"/>' + (MARKS[look] || MARKS.synced) + "</svg>";
+    return open13 + '<path d="' + CLOUD + '"/>' + (MARKS[look] || MARKS.synced) + "</svg>";
   }
 
   // js/account/sync-watch.mjs
@@ -37956,6 +38159,7 @@ ${blocks.join("\n\n")}`;
 
   // js/ui/share-window.mjs
   var g19 = typeof window !== "undefined" ? window : globalThis;
+  var R = () => g19.Routes || null;
   var PROJECT_LINK_WORDS = "Can read the project, including changes you make later. It isn\u2019t listed anywhere.";
   var NO_LINK_WORDS = "Anyone you send a link to can read the project, including changes you make later.";
   var VERSION_LINKS_WORDS = "Each shows the project as it was then.";
@@ -37970,10 +38174,23 @@ ${blocks.join("\n\n")}`;
     return "Couldn\u2019t reach the cloud. Try again.";
   }
   var SIGNED_OUT_WORDS = "Links are kept in the cloud. Sign in to make one.";
+  var PEOPLE_WORDS = "Can change the project with you. Up to 10 people.";
+  var COLLABORATOR_WORDS = "Everyone here can change the project.";
+  var INVITE_LINK_WORDS = "Anyone who opens it while signed in is added.";
+  function inviteProblem(error) {
+    if (error === "bad-handle") return "That isn\u2019t a GitHub handle.";
+    if (error === "self") return "That\u2019s you: you own this project.";
+    if (error === "too-many") return "This project has as many people as it can have.";
+    if (error === "not-found") return "This project isn\u2019t in the cloud yet. Try again once it has synced.";
+    if (error === "forbidden") return "Only the project\u2019s owner can invite people.";
+    return "Couldn\u2019t reach the cloud. Try again.";
+  }
   var UNSYNCED_WORDS = "Some changes here aren\u2019t in the cloud yet, so the link doesn\u2019t show them.";
   var ACCESS = {
     looking: { glyph: "link", title: "Looking for a link\u2026", words: "" },
     none: { glyph: "lock", title: "Only you", words: NO_LINK_WORDS },
+    // Others on it (docs/PERSIST.md §5.13), and no link: "Only you" would not be true.
+    people: { glyph: "lock", title: "Only the people on it", words: NO_LINK_WORDS },
     // Links to single versions, and none to the project: "Only you" would not be true.
     versions: { glyph: "link", title: "No link to the project yet", words: NO_LINK_WORDS },
     link: { glyph: "globe", title: "Anyone with the link", words: PROJECT_LINK_WORDS },
@@ -37989,7 +38206,16 @@ ${blocks.join("\n\n")}`;
     open: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
     history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
     unlink: '<path d="m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71"/><path d="m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71"/><path d="M8 2v3"/><path d="M2 8h3"/><path d="M16 19v3"/><path d="M19 16h3"/>',
-    alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>'
+    alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+    user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    "user-plus": '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    "badge-check": '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>',
+    "circle-check": '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    "file-text": '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+    "user-minus": '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 11h-6"/>'
   };
   var GLYPH_NAMES = Object.keys(GLYPHS);
   function svgOf(name) {
@@ -38013,8 +38239,8 @@ ${blocks.join("\n\n")}`;
     else node.setAttribute("aria-label", text);
   }
   function linkAddress(id) {
-    const R = g19.Routes;
-    return R && typeof R.shareUrl === "function" ? R.shareUrl(id, true) : "/s/" + id;
+    const R2 = g19.Routes;
+    return R2 && typeof R2.shareUrl === "function" ? R2.shareUrl(id, true) : "/s/" + id;
   }
   function addressParts(href, id) {
     const shown = String(href).replace(/^https?:\/\//, "");
@@ -38029,7 +38255,7 @@ ${blocks.join("\n\n")}`;
     sel.removeAllRanges();
     sel.addRange(range);
   }
-  async function copyText(text, field) {
+  async function copyText(text, field2) {
     try {
       const nav = g19.navigator;
       if (nav && nav.clipboard && typeof nav.clipboard.writeText === "function") {
@@ -38038,10 +38264,10 @@ ${blocks.join("\n\n")}`;
       }
     } catch (_) {
     }
-    if (field) {
-      if (typeof field.focus === "function") field.focus();
-      if (typeof field.select === "function") field.select();
-      else selectAll(field);
+    if (field2) {
+      if (typeof field2.focus === "function") field2.focus();
+      if (typeof field2.select === "function") field2.select();
+      else selectAll(field2);
     }
     return false;
   }
@@ -38061,41 +38287,42 @@ ${blocks.join("\n\n")}`;
     }, 1600);
   }
   function linkRow(id, opts = {}) {
-    const href = linkAddress(id);
+    const href = opts.href || linkAddress(id);
     const parts = addressParts(href, id);
-    const row = el2("div", "share-link");
-    const field = el2("div", "share-link__address share-window__address");
-    field.tabIndex = 0;
-    field.dataset.link = href;
-    field.setAttribute("role", "textbox");
-    field.setAttribute("aria-readonly", "true");
-    field.setAttribute("aria-label", "Link");
-    field.append(el2("span", "share-link__host", parts.host), el2("span", "share-link__id", parts.id));
-    field.addEventListener("focus", () => selectAll(field));
-    field.addEventListener("copy", (e) => {
+    const row = el2("div", "share-link" + (opts.tone ? " is-" + opts.tone : ""));
+    const field2 = el2("div", "share-link__address share-window__address");
+    field2.tabIndex = 0;
+    field2.dataset.link = href;
+    field2.setAttribute("role", "textbox");
+    field2.setAttribute("aria-readonly", "true");
+    field2.setAttribute("aria-label", "Link");
+    field2.append(el2("span", "share-link__host", parts.host), el2("span", "share-link__id", parts.id));
+    field2.addEventListener("focus", () => selectAll(field2));
+    field2.addEventListener("copy", (e) => {
       if (!e.clipboardData) return;
       e.clipboardData.setData("text/plain", href);
       e.preventDefault();
     });
-    const open12 = el2("a", "share-link__open");
-    open12.href = href;
-    open12.target = "_blank";
-    open12.rel = "noopener";
-    open12.appendChild(glyph("open"));
-    tip(open12, "Open link");
+    const open13 = el2("a", "share-link__open");
+    open13.href = href;
+    open13.target = "_blank";
+    open13.rel = "noopener";
+    open13.appendChild(glyph("open"));
+    tip(open13, "Open link");
     const copy = el2("button", "share-link__copy share-window__copy");
     copy.type = "button";
     copy.dataset.action = "copy";
     const label = el2("span", "share-label", "Copy");
     copy.append(glyph("copy"), label);
     async function doCopy() {
-      const ok = await copyText(href, field);
+      const ok = await copyText(href, field2);
       if (ok) copied(copy, label, "Copy", "Copied");
       if (typeof opts.onCopy === "function") opts.onCopy(ok);
       return ok;
     }
     copy.addEventListener("click", doCopy);
-    row.append(field, open12, copy);
+    if (opts.open === false) row.append(field2, copy);
+    else row.append(field2, open13, copy);
     row.copy = doCopy;
     return row;
   }
@@ -38105,6 +38332,20 @@ ${blocks.join("\n\n")}`;
     btn.innerHTML = svgOf(name);
     tip(btn, words);
     return btn;
+  }
+  function linkLine(row, words, onRevoke) {
+    const off = el2("button", "share-link__revoke share-window__revoke");
+    off.type = "button";
+    off.appendChild(glyph("unlink"));
+    tip(off, words);
+    off.addEventListener("click", () => onRevoke(off));
+    row.appendChild(off);
+    return row;
+  }
+  function dividerLabel(text) {
+    const p = el2("p", "share-divider");
+    p.appendChild(el2("span", "share-divider__text", text));
+    return p;
   }
   function versionRow(link, onRevoke) {
     const href = linkAddress(link.id);
@@ -38124,6 +38365,17 @@ ${blocks.join("\n\n")}`;
     const off = iconButton("unlink", "Revoke link", "share-version__revoke share-window__revoke");
     off.addEventListener("click", () => onRevoke(link.id, off));
     item.append(copy, off);
+    return item;
+  }
+  function personRow(handle, role, action) {
+    const item = el2("li", "share-person share-window__person");
+    item.dataset.handle = String(handle || "").toLowerCase();
+    item.appendChild(glyph("user", "share-person__mark"));
+    const text = el2("div", "share-person__text");
+    text.appendChild(el2("span", "share-person__handle", "@" + handle));
+    if (role) text.appendChild(el2("span", "share-person__role", role));
+    item.appendChild(text);
+    if (action) item.appendChild(action);
     return item;
   }
   function accessRow(kind, action) {
@@ -38169,6 +38421,10 @@ ${blocks.join("\n\n")}`;
     let busy2 = false;
     let synced = null;
     let links = [];
+    let people = null;
+    let peopleNote = null;
+    const me = () => String(A && A.user && A.user() && A.user().handle || "").toLowerCase();
+    const owns = () => !!people && String(people.owner || "").toLowerCase() === me();
     function slotButton(label, action, variant, glyphName) {
       const btn = glyphName ? glyphButton(label, action, variant, glyphName) : actionButton(label, action, variant);
       btn.classList.add("share-slot");
@@ -38231,10 +38487,7 @@ ${blocks.join("\n\n")}`;
       const project = links.find((l) => !l.version);
       const parts = [];
       if (project) {
-        const off = actionButton("Revoke", "revoke", "ghost");
-        off.classList.add("share-access__revoke", "share-window__revoke");
-        off.addEventListener("click", () => revoke(project.id, off));
-        parts.push(accessRow("link", off), linkRow(project.id));
+        parts.push(accessRow("link"), linkLine(linkRow(project.id), "Revoke link", (btn) => revoke(project.id, btn)));
       } else {
         const make1 = slotButton("Copy link", "make", "primary", "link");
         make1.classList.add("share-window__make");
@@ -38251,7 +38504,8 @@ ${blocks.join("\n\n")}`;
           const row = body.querySelector(".share-link");
           if (row && row.copy) row.copy();
         });
-        parts.push(accessRow(links.length ? "versions" : "none"), make1);
+        const others = !!people && ((people.members || []).length > 0 || (people.invited || []).length > 0 || String(people.owner || "").toLowerCase() !== me());
+        parts.push(accessRow(links.length ? "versions" : others ? "people" : "none"), make1);
       }
       if (problem2) parts.push(line(problem2, "problem"));
       if (synced === false) parts.push(line(UNSYNCED_WORDS, "unsynced"));
@@ -38265,7 +38519,140 @@ ${blocks.join("\n\n")}`;
         versions.append(head, list3);
         parts.push(versions);
       }
+      if (people) parts.push(peopleSection());
       body.replaceChildren(...parts);
+    }
+    async function askPeople() {
+      try {
+        const got = typeof P3.projectPeople === "function" ? await P3.projectPeople(pid) : null;
+        people = got || null;
+      } catch (_) {
+        people = null;
+      }
+    }
+    async function change(fn, btn) {
+      if (busy2) return null;
+      busy2 = true;
+      if (btn) btn.disabled = true;
+      let res;
+      try {
+        res = await fn();
+      } catch (_) {
+        res = { ok: false, error: "network" };
+      }
+      busy2 = false;
+      peopleNote = res && res.ok === false ? inviteProblem(res.error) : null;
+      if (!peopleNote) await askPeople();
+      if (open11 === dialogEl2) draw();
+      return res;
+    }
+    function inviteForm() {
+      const form = el2("form", "share-invite");
+      const field2 = el2("input", "share-invite__field share-window__invite-field");
+      field2.type = "text";
+      field2.placeholder = "Their GitHub handle";
+      field2.setAttribute("aria-label", "GitHub handle");
+      field2.autocomplete = "off";
+      field2.spellcheck = false;
+      field2.setAttribute("autocapitalize", "off");
+      const go2 = el2("button", "share-invite__go share-window__invite");
+      go2.type = "submit";
+      go2.append(glyph("user-plus"), el2("span", "share-label", "Invite"));
+      form.append(field2, go2);
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const handle = field2.value.trim();
+        if (!handle) return;
+        const res = await change(() => P3.invitePerson(pid, handle), go2);
+        const again = body.querySelector(".share-invite__field");
+        if (again) {
+          if (res && res.ok === false) again.value = handle;
+          again.focus();
+        }
+      });
+      return form;
+    }
+    const joinHref = (id) => R() ? R().joinUrl(id, true) : "/j/" + id;
+    function inviteLinkBlock() {
+      if (!people.link) {
+        const make2 = glyphButton("Copy link", "invite-link", "secondary", "link");
+        make2.classList.add("share-slot", "share-slot--collab", "share-window__invite-link");
+        make2.addEventListener("click", async () => {
+          const res = await change(() => P3.inviteLink(pid), make2);
+          if (!res || !res.ok || !res.id) return;
+          const row2 = body.querySelector(".share-collab .share-link");
+          if (row2 && row2.copy) row2.copy();
+        });
+        return make2;
+      }
+      const row = linkRow(people.link, { href: joinHref(people.link), open: false, tone: "collab" });
+      return linkLine(row, "Revoke invitation link", (btn) => change(() => P3.revokeInviteLink(pid), btn));
+    }
+    function peopleSection() {
+      const owner = owns();
+      const sec = el2("section", "share-collab share-people");
+      const head = el2("div", "share-access share-access--collab");
+      head.dataset.state = "collab";
+      head.append(
+        glyph("users", "share-access__mark"),
+        el2("h3", "share-access__title", "Collaborators"),
+        el2("p", "share-access__words share-window__words", owner ? PEOPLE_WORDS : COLLABORATOR_WORDS)
+      );
+      sec.appendChild(head);
+      const list3 = el2("ul", "share-versions__list share-people__list");
+      list3.appendChild(personRow(people.owner || "?", owner ? "Owner, you" : "Owner", null));
+      for (const m of people.members || []) {
+        const mine = String(m.handle || "").toLowerCase() === me();
+        let action = null;
+        if (owner) {
+          action = iconButton("user-minus", "Remove @" + m.handle, "share-person__remove share-window__remove");
+          const btn = action;
+          btn.addEventListener("click", () => change(() => P3.removePerson(pid, m.handle), btn));
+        } else if (mine) {
+          action = actionButton("Leave", "leave", "ghost");
+          action.classList.add("share-person__leave", "share-window__leave");
+          const btn = action;
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            try {
+              await P3.leaveProject(pid);
+            } catch (_) {
+              btn.disabled = false;
+              peopleNote = inviteProblem("network");
+              draw();
+              return;
+            }
+            requestDialogClose(dialogEl2);
+            const Rt = R();
+            if (Rt && Rt.pageOf(g19.location) === "edit") Rt.go(Rt.homeUrl(), { replace: true });
+          });
+        }
+        list3.appendChild(personRow(m.handle, mine ? "You" : "", action));
+      }
+      for (const w of people.invited || []) {
+        let action = null;
+        if (owner) {
+          action = iconButton("user-minus", "Take back the invitation to @" + w.handle, "share-person__remove share-window__remove");
+          const btn = action;
+          btn.addEventListener("click", () => change(() => P3.removePerson(pid, w.handle), btn));
+        }
+        list3.appendChild(personRow(w.handle, "Invited", action));
+      }
+      sec.appendChild(list3);
+      if (!owner) {
+        if (peopleNote) sec.appendChild(line(peopleNote, "problem"));
+        return sec;
+      }
+      const via = el2("div", "share-invite-via");
+      via.appendChild(el2("h4", "share-invite-via__title", "Invite via"));
+      via.appendChild(dividerLabel("GitHub handle"));
+      via.appendChild(inviteForm());
+      if (peopleNote) via.appendChild(line(peopleNote, "problem"));
+      via.appendChild(dividerLabel("Invitation link"));
+      via.appendChild(inviteLinkBlock());
+      via.appendChild(el2("p", "share-invite-via__words", INVITE_LINK_WORDS));
+      sec.appendChild(via);
+      return sec;
     }
     async function load(quiet) {
       if (!A || typeof A.user !== "function" || !A.user()) {
@@ -38283,7 +38670,7 @@ ${blocks.join("\n\n")}`;
       }
       let got;
       try {
-        got = await P3.shareLinks(pid);
+        [got] = await Promise.all([P3.shareLinks(pid), askPeople()]);
       } catch (_) {
         got = void 0;
       }
@@ -38327,8 +38714,300 @@ ${blocks.join("\n\n")}`;
   var ShareWindow = { open: openShareWindow, available: shareAvailable, shareVersion };
   g19.ShareWindow = ShareWindow;
 
-  // js/ui/version-history.mjs
+  // js/ui/publish-window.mjs
   var g20 = typeof window !== "undefined" ? window : globalThis;
+  var WAITING_WORDS = "Waiting for the verifier. Only the people on this project can see it until then.";
+  var CHECKING_WORDS = "Beluga is checking it now. Only the people on this project can see it until then.";
+  var SIGNED_OUT_WORDS2 = "Sign in to publish this project.";
+  var OWNER_ONLY_WORDS = "Only the project\u2019s owner can publish it.";
+  var PUBLISH_HELP = {
+    aria: "About publishing",
+    paragraphs: [
+      "A published project is listed in Explore. Anyone can find it there, read it and open a copy in BelJar. The listing shows the title, summary and tags you write here, and names you and the people on the project by GitHub handle. It shows the project as it was when you published it, and later edits appear only when you publish again. Unpublish takes it out of Explore straight away."
+    ]
+  };
+  function standing(listing, now = Date.now()) {
+    if (!listing) return null;
+    const { shown, latest } = listing;
+    if (shown) {
+      return {
+        state: shown.level,
+        glyph: shown.level === "checked" ? "badge-check" : "circle-check",
+        label: shown.label,
+        words: "Version " + shown.version + " is in Explore. It was checked " + whenWords(shown.checkedAt, now) + "."
+      };
+    }
+    if (latest && latest.state === "done") {
+      return { state: "failed", glyph: "alert", label: "Not listed", words: "Version " + latest.version + " failed, so it isn\u2019t in Explore." };
+    }
+    return {
+      state: "wait",
+      glyph: "clock",
+      label: "Draft",
+      words: latest && latest.state === "checking" ? CHECKING_WORDS : WAITING_WORDS
+    };
+  }
+  function newerWords(listing) {
+    if (!listing || !listing.shown || !listing.latest || listing.latest.version <= listing.shown.version) return null;
+    const { shown, latest } = listing;
+    if (latest.state === "done") return "Version " + latest.version + " failed, so version " + shown.version + " still shows.";
+    return "Version " + latest.version + " is waiting for the verifier. Version " + shown.version + " shows until it has a verdict.";
+  }
+  function publishProblem(error) {
+    if (error === "bad-title") return "Give it a title of up to " + LISTING.title + " characters.";
+    if (error === "bad-summary") return "The summary can be up to " + LISTING.summary + " characters.";
+    if (error === "bad-tags") return "There can be up to " + LISTING.tags + " tags, and each can be up to " + LISTING.tag + " characters.";
+    if (error === "forbidden") return OWNER_ONLY_WORDS;
+    if (error === "deleted") return "This project was deleted in the cloud, so it can\u2019t be published.";
+    if (error === "not-found") return "This project isn\u2019t in the cloud yet. Try again once it has synced.";
+    return "Couldn\u2019t reach the cloud. Try again.";
+  }
+  function tagsOf(text) {
+    return String(text || "").split(",").map((t) => t.trim()).filter(Boolean);
+  }
+  function statusLine(s, action) {
+    const box = el2("div", "publish-standing");
+    box.dataset.state = s.state;
+    const label = el2("span", "publish-standing__label");
+    label.append(glyph(s.glyph), el2("span", "", s.label));
+    box.append(label, el2("span", "publish-standing__words", s.words));
+    if (action) box.appendChild(action);
+    return box;
+  }
+  function filesWords(count) {
+    if (!(count >= 0)) return null;
+    return count === 1 ? "1 file" : count + " files";
+  }
+  function line2(text, kind, mark = "alert") {
+    const p = el2("p", "share-line publish-window__" + kind);
+    p.append(glyph(mark), el2("span", "", text));
+    return p;
+  }
+  function reasonsList(reasons) {
+    const list3 = el2("ul", "publish-reasons");
+    const shown = reasons.slice(0, 5);
+    for (const r of shown) {
+      const item = el2("li", "publish-reasons__item");
+      if (r.file) item.appendChild(el2("span", "publish-reasons__where", r.file + (r.line ? ":" + r.line : "")));
+      item.appendChild(el2("span", "publish-reasons__words", r.words));
+      list3.appendChild(item);
+    }
+    if (reasons.length > shown.length) list3.appendChild(el2("li", "publish-reasons__more", "and " + (reasons.length - shown.length) + " more"));
+    return list3;
+  }
+  function field(labelText, control, extra, note) {
+    const box = el2("label", "publish-field");
+    const head = el2("span", "publish-field__head");
+    const label = el2("span", "publish-field__label", labelText);
+    if (note) label.appendChild(el2("span", "publish-field__note", " " + note));
+    head.appendChild(label);
+    if (extra) head.appendChild(extra);
+    box.append(head, control);
+    return box;
+  }
+  var open12 = null;
+  async function openPublishWindow(pid, name) {
+    const P3 = g20.Persist;
+    const A = g20.Account;
+    if (!P3) return false;
+    if (!pid) pid = P3.getActiveProjectId();
+    const here = (typeof P3.projects === "function" ? P3.projects() : []).find((x) => x.id === pid) || null;
+    if (!name) name = here ? here.name : P3.getProjectName();
+    const owner = !(here && here.sharedBy);
+    if (open12) requestDialogClose(open12);
+    const body = el2("div", "share-window publish-window");
+    const dialogEl2 = createDialog({
+      ariaLabel: "Publish " + name,
+      title: "Publish \u201C" + name + "\u201D",
+      content: body,
+      className: WRAP_CLASS + " share-window-wrap publish-window-wrap",
+      cardClass: CARD_CLASS + " share-window__card",
+      removeOnClose: true
+    });
+    const titleEl = dialogEl2.querySelector(".jar-dialog__title");
+    if (titleEl) {
+      const words = el2("span", "publish-window__heading", titleEl.textContent);
+      words.id = titleEl.id + "-words";
+      dialogEl2.setAttribute("aria-labelledby", words.id);
+      titleEl.classList.add("publish-window__titlebar");
+      titleEl.replaceChildren(words, infoButton(PUBLISH_HELP, "publish-help"));
+    }
+    dialogEl2.addEventListener("close", () => {
+      if (open12 === dialogEl2) open12 = null;
+    });
+    open12 = dialogEl2;
+    openDialog(dialogEl2);
+    let listing = null;
+    let busy2 = false;
+    const showing = (state3) => {
+      body.dataset.state = state3;
+    };
+    function signedOut() {
+      showing("signed-out");
+      const parts = [el2("p", "publish-window__signed-out", SIGNED_OUT_WORDS2)];
+      if (A && typeof A.signIn === "function") {
+        const sign = actionButton("Sign in with GitHub", "sign-in", "primary");
+        sign.classList.add("share-slot");
+        sign.addEventListener("click", () => {
+          requestDialogClose(dialogEl2);
+          A.signIn();
+        });
+        parts.push(sign);
+      }
+      body.replaceChildren(...parts);
+    }
+    function form(problem2) {
+      const box = el2("form", "publish-form");
+      const title = el2("input", "publish-input publish-window__title");
+      title.type = "text";
+      title.maxLength = LISTING.title;
+      title.value = listing ? listing.title : name;
+      const summary2 = el2("textarea", "publish-input publish-textarea publish-window__summary");
+      summary2.maxLength = LISTING.summary;
+      summary2.rows = 3;
+      summary2.value = listing ? listing.summary : "";
+      const tags = el2("input", "publish-input publish-window__tags");
+      tags.type = "text";
+      tags.value = listing ? listing.tags.join(", ") : "";
+      tags.spellcheck = false;
+      const counter = (input2, measure2, limit) => {
+        const count2 = el2("span", "publish-field__count");
+        const paint4 = () => {
+          const n = measure2(input2.value);
+          count2.textContent = n + " / " + limit;
+          count2.classList.toggle("is-over", n > limit);
+        };
+        paint4();
+        input2.addEventListener("input", paint4);
+        return count2;
+      };
+      box.append(
+        field("Title", title),
+        field("Summary", summary2, counter(summary2, (v) => v.length, LISTING.summary)),
+        field("Tags", tags, counter(tags, (v) => tagsOf(v).length, LISTING.tags), "(comma-separated)")
+      );
+      if (problem2) box.appendChild(line2(problem2, "problem"));
+      const actions = el2("div", "publish-actions");
+      let count = null;
+      try {
+        count = typeof P3.projectStats === "function" ? P3.projectStats(pid).files : null;
+      } catch (_) {
+        count = null;
+      }
+      const sends = filesWords(count);
+      if (sends) {
+        const note = el2("span", "publish-actions__files");
+        note.append(glyph("file-text"), el2("span", "", sends));
+        actions.appendChild(note);
+      }
+      const go2 = glyphButton(listing ? "Publish again" : "Publish", "publish", "primary", "upload");
+      go2.type = "submit";
+      go2.classList.add("publish-actions__go", "publish-window__publish");
+      actions.appendChild(go2);
+      box.appendChild(actions);
+      box.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (busy2) return;
+        busy2 = true;
+        go2.disabled = true;
+        let res;
+        try {
+          await P3.confirmSynced();
+          res = await P3.publishProject(pid, { title: title.value, summary: summary2.value, tags: tagsOf(tags.value) });
+        } catch (_) {
+          res = { ok: false, error: "network" };
+        }
+        busy2 = false;
+        if (open12 !== dialogEl2) return;
+        if (res === null) return signedOut();
+        if (!res.ok) {
+          draw(publishProblem(res.error), { title: title.value, summary: summary2.value, tags: tags.value });
+          return;
+        }
+        listing = res.listing;
+        draw();
+      });
+      return box;
+    }
+    function unpublishButton() {
+      const off = actionButton("Unpublish", "unpublish", "ghost");
+      off.classList.add("publish-standing__unpublish", "publish-window__unpublish");
+      off.addEventListener("click", async () => {
+        if (busy2) return;
+        busy2 = true;
+        off.disabled = true;
+        try {
+          await P3.unpublishProject(pid);
+        } catch (_) {
+          busy2 = false;
+          draw(publishProblem("network"));
+          return;
+        }
+        busy2 = false;
+        await load(true);
+      });
+      return off;
+    }
+    function draw(problem2, typed2) {
+      const s = standing(listing);
+      showing(s ? s.state : "none");
+      const parts = [];
+      if (s) {
+        const state3 = el2("section", "publish-state");
+        state3.appendChild(statusLine(s, owner ? unpublishButton() : null));
+        const newer = newerWords(listing);
+        if (newer) state3.appendChild(line2(newer, "newer", listing.latest.state === "done" ? "alert" : "clock"));
+        const why = !listing.shown && listing.latest && listing.latest.state === "done" ? listing.latest : listing.shown && listing.shown.level === "types" ? listing.shown : null;
+        if (why && why.reasons && why.reasons.length) {
+          const box = el2("div", "publish-why");
+          box.append(el2("h3", "publish-why__title", why.level === "types" ? "Why it isn\u2019t Checked" : "Why it failed"), reasonsList(why.reasons));
+          state3.appendChild(box);
+        }
+        parts.push(state3);
+      }
+      if (owner) {
+        const f = form(problem2);
+        if (typed2) {
+          f.querySelector(".publish-window__title").value = typed2.title;
+          f.querySelector(".publish-window__summary").value = typed2.summary;
+          f.querySelector(".publish-window__tags").value = typed2.tags;
+          f.querySelector(".publish-window__summary").dispatchEvent(new Event("input"));
+        }
+        const sec = el2("section", "publish-words");
+        sec.appendChild(f);
+        parts.push(sec);
+      } else {
+        parts.push(line2(OWNER_ONLY_WORDS, "owner", "user"));
+      }
+      body.replaceChildren(...parts);
+    }
+    async function load(quiet) {
+      if (!A || typeof A.user !== "function" || !A.user()) return signedOut();
+      if (!quiet) {
+        showing("looking");
+        body.replaceChildren(el2("p", "publish-window__looking", "Looking\u2026"));
+      }
+      try {
+        listing = await P3.projectListing(pid);
+      } catch (_) {
+        listing = null;
+        if (open12 === dialogEl2) draw(publishProblem("network"));
+        return;
+      }
+      if (open12 === dialogEl2) draw();
+    }
+    await load();
+    return true;
+  }
+  function publishAvailable() {
+    const A = g20.Account;
+    return !!A && typeof A.available === "function" && A.available();
+  }
+  var PublishWindow = { open: openPublishWindow, available: publishAvailable };
+  g20.PublishWindow = PublishWindow;
+
+  // js/ui/version-history.mjs
+  var g21 = typeof window !== "undefined" ? window : globalThis;
   function rowTag(v, newest) {
     if (v.deleted) return "Deleted";
     return newest ? "Current" : "";
@@ -38368,19 +39047,19 @@ ${blocks.join("\n\n")}`;
     return n;
   }
   function currentFiles() {
-    const P3 = g20.Persist;
+    const P3 = g21.Persist;
     return (P3.listFiles() || []).map((f) => ({ id: f.id, path: f.name, text: P3.getFileText(f.id) || "" }));
   }
   var win3 = null;
   function saveNow3() {
     try {
-      if (g20.Commands && typeof g20.Commands.run === "function") g20.Commands.run("file.save");
+      if (g21.Commands && typeof g21.Commands.run === "function") g21.Commands.run("file.save");
     } catch (_) {
     }
   }
   async function openVersionHistory() {
-    const FW2 = g20.FloatingWindow;
-    const P3 = g20.Persist;
+    const FW2 = g21.FloatingWindow;
+    const P3 = g21.Persist;
     if (!FW2 || !P3) return false;
     const pid = P3.getActiveProjectId();
     if (win3 && win3.pid === pid) {
@@ -38394,7 +39073,7 @@ ${blocks.join("\n\n")}`;
     list3.setAttribute("aria-label", "Versions");
     const view2 = el8("div", "history__view");
     body.append(list3, view2);
-    const SF = g20.ScrollFade;
+    const SF = g21.ScrollFade;
     const fades = SF && typeof SF.attach === "function" ? [SF.attach(list3, { axis: "y", size: 14 }), SF.attach(view2, { axis: "y", size: 14 })] : [];
     const fit = () => {
       for (const f of fades) f.update();
@@ -38515,13 +39194,13 @@ ${blocks.join("\n\n")}`;
       clearTimeout(soon);
       if (later) {
         soon = setTimeout(() => {
-          if (chosen2 === n) open12(n);
+          if (chosen2 === n) open13(n);
         }, 160);
         return;
       }
-      await open12(n);
+      await open13(n);
     }
-    async function open12(n) {
+    async function open13(n) {
       view2.replaceChildren(el8("p", "history__note", "Opening\u2026"));
       fit();
       let v = null;
@@ -38574,10 +39253,10 @@ ${blocks.join("\n\n")}`;
         return;
       }
       for (const c of changes) {
-        const line2 = el8("div", "review__change");
-        line2.appendChild(el8("span", "review__path", c.path));
-        line2.appendChild(el8("span", "review__kind", changeWords(c)));
-        view2.appendChild(line2);
+        const line3 = el8("div", "review__change");
+        line3.appendChild(el8("span", "review__path", c.path));
+        line3.appendChild(el8("span", "review__kind", changeWords(c)));
+        view2.appendChild(line3);
         if (c.change === "edited") view2.appendChild(diffNode(c.before, c.after));
       }
     }
@@ -38620,15 +39299,15 @@ ${blocks.join("\n\n")}`;
     return true;
   }
   function historyAvailable() {
-    const P3 = g20.Persist;
-    const A = g20.Account;
+    const P3 = g21.Persist;
+    const A = g21.Account;
     if (!P3 || !A || typeof A.user !== "function" || !A.user()) return false;
     const pid = P3.getActiveProjectId();
     const p = (P3.projects() || []).find((x) => x.id === pid);
     return !!p && !!p.owner && p.owner === P3.getAccount();
   }
   var VersionHistory = { open: openVersionHistory, available: historyAvailable };
-  g20.VersionHistory = VersionHistory;
+  g21.VersionHistory = VersionHistory;
 
   // js/app/app-empty-state.mjs
   function create5(opts) {
@@ -38687,18 +39366,18 @@ ${blocks.join("\n\n")}`;
       }
       return null;
     }
-    function setSidePanelOpen(id, open12) {
+    function setSidePanelOpen(id, open13) {
       var cfg = panels[id];
       if (!workspaceEl || !cfg) return;
-      workspaceEl.classList.toggle(cfg.openClass, open12);
+      workspaceEl.classList.toggle(cfg.openClass, open13);
       if (cfg.btn) {
-        cfg.btn.classList.toggle("is-active", open12);
-        cfg.btn.setAttribute("aria-pressed", open12 ? "true" : "false");
+        cfg.btn.classList.toggle("is-active", open13);
+        cfg.btn.setAttribute("aria-pressed", open13 ? "true" : "false");
       }
-      if (cfg.panel) cfg.panel.setAttribute("aria-hidden", open12 ? "false" : "true");
-      if (typeof cfg.onOpenChange === "function") cfg.onOpenChange(open12);
+      if (cfg.panel) cfg.panel.setAttribute("aria-hidden", open13 ? "false" : "true");
+      if (typeof cfg.onOpenChange === "function") cfg.onOpenChange(open13);
       if (typeof Persist !== "undefined" && Persist.writeSidePanel) {
-        if (open12) Persist.writeSidePanel(id);
+        if (open13) Persist.writeSidePanel(id);
         else if (!getOpenSidePanelId()) Persist.writeSidePanel(null);
       }
       scheduleWorkspaceSave();
@@ -38715,12 +39394,12 @@ ${blocks.join("\n\n")}`;
     function toggleSidePanel(id) {
       var cfg = panels[id];
       if (!workspaceEl || !cfg) return false;
-      var open12 = !workspaceEl.classList.contains(cfg.openClass);
-      if (open12) closeOtherSidePanels(id);
-      if (open12 && typeof Hint !== "undefined" && Hint.isVisible && Hint.isVisible("library")) Hint.dismiss("library");
-      setSidePanelOpen(id, open12);
+      var open13 = !workspaceEl.classList.contains(cfg.openClass);
+      if (open13) closeOtherSidePanels(id);
+      if (open13 && typeof Hint !== "undefined" && Hint.isVisible && Hint.isVisible("library")) Hint.dismiss("library");
+      setSidePanelOpen(id, open13);
       notifySidePanelLayout();
-      return open12;
+      return open13;
     }
     function wireSidebarOpenTooltip(btn) {
       if (!btn || typeof Tooltips === "undefined") return function() {
@@ -39056,7 +39735,7 @@ ${blocks.join("\n\n")}`;
   }
 
   // js/workspace/import-project.mjs
-  var g21 = typeof window !== "undefined" ? window : globalThis;
+  var g22 = typeof window !== "undefined" ? window : globalThis;
   function relPathFromPickerFile(file, opts) {
     const rel = file.webkitRelativePath || file.name;
     const parts = rel.split("/");
@@ -39115,15 +39794,15 @@ ${blocks.join("\n\n")}`;
     };
   }
   function createImportedProject(plan) {
-    const P3 = g21.Persist;
+    const P3 = g22.Persist;
     const made = P3.createProjectWithFiles(plan.name, plan.entries, {
       projectName: plan.name,
       activeCfgByDir: plan.activeCfgByDir || void 0
     });
     if (!made || !made.projectId) return null;
-    const open12 = plan.activePath || plan.firstBel;
-    if (open12) {
-      const created = P3.listFiles().find((f) => f.name === open12);
+    const open13 = plan.activePath || plan.firstBel;
+    if (open13) {
+      const created = P3.listFiles().find((f) => f.name === open13);
       if (created) P3.setActiveFileId(created.id);
     }
     return made.projectId;
@@ -39136,7 +39815,7 @@ ${blocks.join("\n\n")}`;
     folderAsProject,
     createImportedProject
   };
-  g21.ImportProject = ImportProject;
+  g22.ImportProject = ImportProject;
 
   // js/app/app-upload-import.mjs
   function create9(deps) {
@@ -39245,8 +39924,8 @@ ${blocks.join("\n\n")}`;
       if (getPersist2()) {
         const cur = getPersist2().getCurrentFileId();
         if (cur && unique.includes(cur) && !Persist.getFileById(cur)) {
-          const open12 = Persist.getOpenFileIds().find((openId) => Persist.getFileById(openId));
-          if (open12) switchToFile(open12);
+          const open13 = Persist.getOpenFileIds().find((openId) => Persist.getFileById(openId));
+          if (open13) switchToFile(open13);
           else if (projectIsEmpty()) enterEmptyProjectView();
           else enterCanvasIdleView();
         }
@@ -39684,12 +40363,12 @@ ${blocks.join("\n\n")}`;
     var getExplorerController = deps.getExplorerController;
     var syncCfgEditorsAfterRewrite = deps.syncCfgEditorsAfterRewrite;
     var refPeekRestore = null;
-    function resolveLineOffset(line2) {
+    function resolveLineOffset(line3) {
       var ed = getEditor();
       var view2 = ed && typeof ed.getView === "function" ? ed.getView() : null;
       var doc2 = view2 && view2.state ? view2.state.doc : null;
-      if (!doc2 || !doc2.lines || !Number.isFinite(line2)) return null;
-      var n = Math.min(Math.max(1, Math.floor(line2)), doc2.lines);
+      if (!doc2 || !doc2.lines || !Number.isFinite(line3)) return null;
+      var n = Math.min(Math.max(1, Math.floor(line3)), doc2.lines);
       return doc2.line(n).from;
     }
     function withResolvedOffset(jumpAt) {
@@ -40332,13 +41011,13 @@ ${blocks.join("\n\n")}`;
         listFiles: () => Persist.listFiles(),
         listEmptyFolders: () => Persist.listEmptyFolders(),
         getActiveId: () => {
-          const open12 = Persist.getOpenFileIds();
-          if (!open12.length) return null;
+          const open13 = Persist.getOpenFileIds();
+          if (!open13.length) return null;
           const cur = getPersist2() ? getPersist2().getCurrentFileId() : null;
-          if (cur && open12.includes(cur)) return cur;
+          if (cur && open13.includes(cur)) return cur;
           const active5 = Persist.getActiveFileId();
-          if (active5 && open12.includes(active5)) return active5;
-          return open12[open12.length - 1] || null;
+          if (active5 && open13.includes(active5)) return active5;
+          return open13[open13.length - 1] || null;
         },
         getActiveCfgForDir: activeCfgForDir,
         getActiveCfgsForDir: activeCfgsForDir2,
@@ -40580,6 +41259,8 @@ ${blocks.join("\n\n")}`;
         ...window.VersionHistory && window.VersionHistory.available() ? [{ label: "Version history", onSelect: () => window.VersionHistory.open() }] : [],
         // Wherever there is a server to keep links; signed out, the window says sign in.
         ...window.ShareWindow && window.ShareWindow.available() ? [{ label: "Share\u2026", onSelect: () => window.ShareWindow.open() }] : [],
+        // Publishing (docs/MARKETPLACE.md §3), beside it.
+        ...window.PublishWindow && window.PublishWindow.available() ? [{ label: "Publish\u2026", onSelect: () => window.PublishWindow.open() }] : [],
         {
           label: 'Download "' + (currentFile ? currentFile.name : "file") + '"',
           onSelect: downloadCurrentFile
@@ -41150,10 +41831,10 @@ body {
 }
 `;
   var escapeRegExp = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  function normalizeLineComment(text, line2) {
+  function normalizeLineComment(text, line3) {
     const raw = String(text);
-    if (!line2) return raw.trim();
-    return raw.replace(new RegExp(`^(?:${escapeRegExp(line2)})+ ?`), "").trimEnd();
+    if (!line3) return raw.trim();
+    return raw.replace(new RegExp(`^(?:${escapeRegExp(line3)})+ ?`), "").trimEnd();
   }
   function normalizeBlockComment(text, block) {
     let inner = String(text);
@@ -41163,9 +41844,9 @@ body {
     }
     inner = inner.replace(/^\r?\n/, "").replace(/\r?\n$/, "");
     const lines = inner.split(/\r?\n/);
-    const indents = lines.filter((line2) => line2.trim()).map((line2) => (line2.match(/^\s*/) || [""])[0].length);
+    const indents = lines.filter((line3) => line3.trim()).map((line3) => (line3.match(/^\s*/) || [""])[0].length);
     const indent = indents.length ? Math.min(...indents) : 0;
-    return lines.map((line2) => line2.slice(indent).replace(/^\s*\* ?/, "")).join("\n").trim();
+    return lines.map((line3) => line3.slice(indent).replace(/^\s*\* ?/, "")).join("\n").trim();
   }
   function commentText(comment, tokens = null) {
     return comment.kind === "line" ? normalizeLineComment(comment.text, tokens?.line) : normalizeBlockComment(comment.text, tokens?.block);
@@ -41297,37 +41978,37 @@ ${doc2.documentElement.outerHTML}`;
   }
 
   // js/commands/shared-commands.mjs
-  var g22 = globalThis;
+  var g23 = globalThis;
   function attachSharedCommands(page) {
     const say3 = page && typeof page.say === "function" ? page.say : () => {
     };
     const applied = page && typeof page.applied === "function" ? page.applied : () => {
     };
     const on = (id, run3, when) => Commands2.attach(id, when ? { run: run3, when } : { run: run3 });
-    const account = () => g22.Account || null;
-    const sync = () => g22.Persist && typeof g22.Persist.syncSummary === "function" ? g22.Persist.syncSummary() : null;
+    const account = () => g23.Account || null;
+    const sync = () => g23.Persist && typeof g23.Persist.syncSummary === "function" ? g23.Persist.syncSummary() : null;
     on("account.sign-in", () => account().signIn(), () => !!account() && account().available() && !account().user());
     on("account.sign-out", () => account().signOut(), () => !!account() && !!account().user());
-    on("sync.now", () => g22.Persist.confirmSynced(), () => {
+    on("sync.now", () => g23.Persist.confirmSynced(), () => {
       const s = sync();
       return !!s && s.signedIn && s.state !== "offline" && s.state !== "held";
     });
-    on("sync.review", () => g22.SyncUI.review(), () => {
+    on("sync.review", () => g23.SyncUI.review(), () => {
       const s = sync();
       return !!s && s.differs.length > 0;
     });
-    on("sync.review-offline", () => g22.SyncUI.reviewOffline(), () => {
+    on("sync.review-offline", () => g23.SyncUI.reviewOffline(), () => {
       const s = sync();
       return !!s && s.state === "held";
     });
-    on("view.theme", () => g22.Frame.toggleTheme());
+    on("view.theme", () => g23.Frame.toggleTheme());
     on("app.report-issue", () => Routes.reportIssue());
-    on("tools.palette", () => g22.CommandPalette.open());
+    on("tools.palette", () => g23.CommandPalette.open());
     for (const spec of SETTINGS2) {
       const id = settingId(spec.slug);
       if (!Commands2.runsHere(id)) continue;
       on(id, () => {
-        const res = applyValue(g22.Settings, spec, void 0);
+        const res = applyValue(g23.Settings, spec, void 0);
         if (res.applied) applied(spec);
         say3(res.message);
         return res.ok;
@@ -41417,6 +42098,7 @@ ${doc2.documentElement.outerHTML}`;
       on("project.download", () => downloadProject(), () => (Persist.listFiles() || []).length > 0);
       on("project.history", () => window.VersionHistory.open(), () => !!window.VersionHistory && window.VersionHistory.available());
       on("project.share", () => window.ShareWindow.open(), () => !!window.ShareWindow && window.ShareWindow.available());
+      on("project.publish", () => window.PublishWindow.open(), () => !!window.PublishWindow && window.PublishWindow.available());
       on("tab.next", () => stepTab(1), () => openTabIds().length > 1);
       on("tab.prev", () => stepTab(-1), () => openTabIds().length > 1);
       on(
@@ -42257,8 +42939,8 @@ ${doc2.documentElement.outerHTML}`;
         btn: inspectorBtn,
         panel: inspectorPanelEl,
         openClass: "is-inspector-open",
-        onOpenChange: (open12) => {
-          if (open12) scheduleInspectorFollowHint();
+        onOpenChange: (open13) => {
+          if (open13) scheduleInspectorFollowHint();
           else hideInspectorFollowHint();
         }
       },
@@ -42266,8 +42948,8 @@ ${doc2.documentElement.outerHTML}`;
         btn: libraryBtn,
         panel: libraryPanelEl,
         openClass: "is-library-open",
-        onOpenChange: (open12) => {
-          if (!open12) {
+        onOpenChange: (open13) => {
+          if (!open13) {
             const lib = getLibraryController();
             if (lib && typeof lib.collapseFolders === "function") lib.collapseFolders();
           }
@@ -42867,8 +43549,10 @@ ${doc2.documentElement.outerHTML}`;
       }));
     }
     function buildDeleteProjectSubmenu() {
-      const projects = Persist.listProjects();
-      if (projects.length <= 1) return null;
+      const all = Persist.listProjects();
+      if (all.length <= 1) return null;
+      const projects = all.filter((p) => !p.sharedBy);
+      if (!projects.length) return null;
       const activeId2 = Persist.getActiveProjectId();
       return projects.slice().sort((a, b) => String(a.name).localeCompare(String(b.name))).map((p) => ({
         label: p.name,
@@ -43041,14 +43725,14 @@ ${doc2.documentElement.outerHTML}`;
       const N = window.Notifications;
       if (!N || typeof N.emit !== "function") return;
       const files2 = Persist.listFiles() || [];
-      const open12 = Persist.getFileById(Persist.getActiveFileId());
+      const open13 = Persist.getFileById(Persist.getActiveFileId());
       for (const cfg of files2.filter((f) => /\.cfg$/i.test(f.name))) {
         const members = ProjectSource.developmentFilesForCfg(files2, cfg.name, projectFileText).map((f) => {
           const health = belFileHealth(f.id);
           const first = (health.items || []).find((it) => it.kind === "error");
           return { path: f.name, fileId: f.id, errors: health.errors || 0, line: first ? first.line : void 0 };
         });
-        const notice = suiteWatch.observe(cfg.name, members, open12 ? open12.name : null);
+        const notice = suiteWatch.observe(cfg.name, members, open13 ? open13.name : null);
         if (notice) N.emit(notice);
       }
     }
@@ -43083,8 +43767,8 @@ ${doc2.documentElement.outerHTML}`;
       inspectorBtn.addEventListener("click", () => {
         const wasOpen = workspaceEl.classList.contains("is-inspector-open");
         if (!wasOpen) hideInspectorTooltipUntilLeave();
-        const open12 = toggleSidePanel("inspector");
-        if (open12) refreshInspector({ live: true });
+        const open13 = toggleSidePanel("inspector");
+        if (open13) refreshInspector({ live: true });
       });
       onWin("beljar:open-inspector", openInspector);
     }
@@ -43112,8 +43796,8 @@ ${doc2.documentElement.outerHTML}`;
         }
         const wasOpen = workspaceEl.classList.contains("is-library-open");
         if (!wasOpen) hideLibraryTooltipUntilLeave();
-        const open12 = toggleSidePanel("library");
-        if (open12) {
+        const open13 = toggleSidePanel("library");
+        if (open13) {
           ensureLibrary();
           if (getLibraryController() && typeof getLibraryController().refresh === "function") {
             getLibraryController().refresh();
@@ -43159,8 +43843,8 @@ ${doc2.documentElement.outerHTML}`;
       harpoonBtn.addEventListener("click", () => {
         const wasOpen = workspaceEl.classList.contains("is-harpoon-open");
         if (!wasOpen) hideProofTooltipUntilLeave();
-        const open12 = toggleSidePanel("harpoon");
-        if (open12) {
+        const open13 = toggleSidePanel("harpoon");
+        if (open13) {
           ensureHarpoonPanel();
           refreshHarpoonPanelIfOpen();
         }
@@ -43805,7 +44489,7 @@ ${doc2.documentElement.outerHTML}`;
   start();
 
   // js/compat/beljar-window-aliases.mjs
-  var g23 = globalThis;
+  var g24 = globalThis;
   var ALIASES = [
     ["BelJarExplorerSuiteLayout", "ExplorerSuiteLayout"],
     ["BelJarHarpoonGoalSections", "HarpoonGoalSections"],
@@ -43859,7 +44543,7 @@ ${doc2.documentElement.outerHTML}`;
   ];
   function installBelJarWindowAliases() {
     for (const [legacy, neu] of ALIASES) {
-      if (neu in g23 && g23[neu] != null) g23[legacy] = g23[neu];
+      if (neu in g24 && g24[neu] != null) g24[legacy] = g24[neu];
     }
   }
   installBelJarWindowAliases();

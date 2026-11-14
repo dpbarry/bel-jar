@@ -149,6 +149,8 @@ export function itemView(rec, now) {
     unread: !rec.readAt,
     remote: rec.origin === 'remote',
     teaching: rec.category === 'teaching',
+    // The word under a card that says what it is about: a verdict says publishing, never "remote".
+    tag: rec.category === 'teaching' ? 'teaching' : rec.origin === 'remote' ? (rec.source === 'verifier' ? 'publishing' : 'cloud') : null,
     stamp: formatStamp(rec.createdAt, now),
     stampFull: formatStampFull(rec.createdAt),
     target: linkTarget(rec),

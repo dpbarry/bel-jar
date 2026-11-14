@@ -105,17 +105,14 @@
   z-index: 2;
   margin-left: 0;
 }
-.explorer-panel .panel-header .hsearch {
+/* Both panels keep one button after the search (the Library's: Open as a window). */
+.explorer-panel .panel-header .hsearch,
+.library-panel-header .hsearch {
   right: calc(var(--panel-header-pad-end) + var(--icon-btn));
 }
-.library-panel-header .hsearch {
-  right: var(--panel-header-pad-end);
-}
-.explorer-panel .panel-header .hsearch.is-open {
-  width: calc(100% - var(--panel-header-pad-start) - var(--panel-header-pad-end) - var(--icon-btn));
-}
+.explorer-panel .panel-header .hsearch.is-open,
 .library-panel-header .hsearch.is-open {
-  width: calc(100% - var(--panel-header-pad-start) - var(--panel-header-pad-end));
+  width: calc(100% - var(--panel-header-pad-start) - var(--panel-header-pad-end) - var(--icon-btn));
 }
 
 .hsearch__icon {

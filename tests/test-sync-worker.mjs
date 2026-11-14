@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { getPlatformProxy } from 'wrangler';
 import { createHttpTransport } from '../js/persist/sync/http-transport.mjs';
-import { createSyncStore } from '../server/sync-store.mjs';
+import { createSyncStore, noticeVerdict } from '../server/sync-store.mjs';
 import worker from '../server/worker.mjs';
 import { createVerifierQueue } from '../server/verifier.mjs';
 import { serverRules, quotaRules, shareRules, shareLimitRules, memberRules, submitRules, publishRules } from './_sync-protocol-suite.mjs';
@@ -318,7 +318,7 @@ console.log(`  (the Worker logged ${served} sync requests)`);
     // Publishing, its verdicts posted through the verifier's own queue.
     const queue = createVerifierQueue({ db, texts: proxy4.env.TEXTS });
     await publishRules({
-      dean: store.transport('u_dean'), other: store.transport('u_other'),
+      dean: store.transport('u_dean'), other: store.transport('u_other'), library: store,
       postVerdict: async (id, v) => {
         const job = await queue.claim();
         if (!job || job.id !== id) throw new Error('the queue handed out ' + (job && job.id) + ', not ' + id);
@@ -331,6 +331,26 @@ console.log(`  (the Worker logged ${served} sync requests)`);
     const left = await db.prepare("SELECT (SELECT COUNT(*) FROM members WHERE project = 'm1') + (SELECT COUNT(*) FROM invites WHERE project = 'm1') "
       + "+ (SELECT COUNT(*) FROM join_links WHERE project = 'm1') AS n").first();
     expect(left.n === 0, `deleting the project left no row about its people (${left.n})`);
+
+    // A verdict reaches the members too (docs/MARKETPLACE.md §5), through the queue; each keeps NOTICE_LIMIT;
+    // deleting the project deletes the notices about it.
+    await user('u_mia', 'mia');
+    const dn = store.transport('u_dean');
+    await dn.commit('nt', { id: 'nt1', base: 0, manifest: { v: 1, name: 'N', createdAt: 1, files: [], folders: [], suites: {} } });
+    await dn.invite('nt', 'mia');
+    await store.transport('u_mia').heads();
+    const sub = await dn.submit('nt', {});
+    const job = await queue.claim();
+    expect(job && job.id === sub.id && (await queue.post(job.id, job.lease, { level: 'checked', label: 'Checked', reasons: [], runtime: null, at: 1, log: '' })).ok,
+      'a verdict through the queue');
+    const hers = await store.transport('u_mia').notices();
+    expect(hers.length === 1 && hers[0].project === 'nt' && hers[0].level === 'checked', `the member has it as well as the owner (${JSON.stringify(hers)})`);
+    for (let i = 0; i < 3; i += 1) await noticeVerdict(db, { submission: sub.id, verdict: { level: 'checked', label: 'Checked', reasons: [] }, at: 10 + i });
+    const capped = createSyncStore({ db, texts: proxy4.env.TEXTS });
+    expect((await capped.transport('u_mia').notices()).length === 4, 'one row each, and the newest NOTICE_LIMIT kept (here, all four)');
+    expect((await dn.remove('nt', { id: 'nt2', base: 1 })).ok, 'the project deleted');
+    const about = await db.prepare("SELECT COUNT(*) AS n FROM notices WHERE project = 'nt'").first();
+    expect(about.n === 0, `deleting the project deleted the notices about it (${about.n})`);
 
     const small = createSyncStore({ db, texts: proxy4.env.TEXTS, memberLimit: 3 });
     const d = small.transport('u_dean');

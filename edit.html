@@ -208,8 +208,13 @@
           </span>
           <input id="library-search" class="hsearch__input" type="search" placeholder="Search library…" aria-label="Search library" autocomplete="off" spellcheck="false">
         </div>
+        <!-- The panel opened large: the Library window, the same catalogue as home's Library (docs/LIBRARY.md §5). -->
+        <button id="library-expand" type="button" class="icon-btn" data-tooltip="Open as a window" aria-label="Open as a window">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+        </button>
       </div>
-      <div class="library-tree" role="tree" aria-label="Code library"></div>
+      <!-- The records, drawn by js/library/panel-view.mjs. -->
+      <div class="library-tree" aria-label="Library"></div>
     </div>
 
     <div id="harpoon-panel" class="panel harpoon-panel" aria-hidden="true">

@@ -871,8 +871,11 @@ const FRP = global.FloatingRectPlacement;
       const ctrl = menuControllerForAnchor(anchor instanceof Element ? anchor : null);
       if (ctrl) ctrl.open(opts);
     },
+    /** At a point (a right-click); `opts.target`, the element clicked, puts it in an open dialog's layer. */
     openContext(opts) {
-      if (defaultMenu) defaultMenu.openContext(opts);
+      const target = opts && opts.target;
+      const ctrl = menuControllerForAnchor(target instanceof Element ? target : null);
+      if (ctrl) ctrl.openContext(opts);
     },
     /** The open menu anchored at `anchor`, rebuilt from `items` in place: false when it is not open. */
     update(anchor, items) {

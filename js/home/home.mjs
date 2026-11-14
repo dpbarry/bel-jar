@@ -26,6 +26,7 @@ import { folderAsProject, createImportedProject } from '../workspace/import-proj
 import { attachHomeCommands } from './home-commands.mjs';
 import { preloadEditorWhenIdle } from './preload-editor.mjs';
 import { fetchShare } from '../share/share-fetch.mjs';
+import { mountLibrary, go as showView } from './home-library.mjs';
 
 const g = typeof window !== 'undefined' ? window : globalThis;
 
@@ -121,8 +122,8 @@ export function pendingStep(o) {
  * An empty list that may be about to fill: the page does not know yet who is
  * signed in (it asks as it comes up), or someone is and their first round is
  * not back. The first screen ("nothing here: start a project") would be a
- * guess, and the way on from it (Browse examples) would make a project a
- * moment before the real ones arrive. Nothing is shown until it is known; and
+ * guess, and the ways on from it (New project, a copy of a record in the
+ * Library) would make a project a moment before the real ones arrive. Nothing is shown until it is known; and
  * it is shown after all when nothing is coming (nobody signed in, offline, an
  * error) or time is out.
  */
@@ -426,7 +427,7 @@ const ICONS = {
 const START = [
   { id: 'new', label: 'New project', icon: 'plus', run: () => newProject() },
   { id: 'import', label: 'Import folder', icon: 'folder', run: () => pickFolder() },
-  { id: 'examples', label: 'Browse examples', icon: 'library', run: () => Routes.go(Routes.editUrl() + '#library') },
+  { id: 'examples', label: 'Browse the library', icon: 'library', run: () => showView(Routes.libraryUrl()) },
 ];
 
 /** Where to read more, and who to write to. */
@@ -853,7 +854,9 @@ function mount() {
 
   mountedAt = Date.now();
   render();
-  if (!pending) focusStart();
+  // Projects or the Library, as the address says (home-library.mjs); the Library takes the keyboard itself.
+  const view = mountLibrary({ onProjectsShown: queueRender });
+  if (!pending && view.view === 'projects') focusStart();
   unfocused = !document.activeElement || document.activeElement === document.body;
   // Waiting (for who is signed in, the first round, the project the address asked for) has an end.
   setTimeout(render, ACCOUNT_WAIT_MS + 50);

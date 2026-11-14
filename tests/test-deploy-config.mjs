@@ -64,8 +64,9 @@ expect(!Object.keys(vars).some((k) => /SECRET|TOKEN|PASSWORD/i.test(k)), 'no sec
 expect(/^Ov23[A-Za-z0-9]+$/.test(vars.GITHUB_CLIENT_ID || ''), 'the live GitHub app\'s client id is set');
 expect(fs.existsSync(path.join(root, prod.main)), `the Worker exists (${prod.main})`);
 expect(prod.assets && prod.assets.directory === '.' && prod.assets.binding === 'ASSETS', 'the site is served from the repository root through ASSETS');
-expect(JSON.stringify(prod.assets.run_worker_first) === '["/api/*","/s/*"]',
-  'the Worker answers /api/* and the reading page of a link (/s/*, docs/PERSIST.md §5.12); every other page and file is served as before');
+expect(JSON.stringify(prod.assets.run_worker_first) === '["/api/*","/s/*","/library"]',
+  'the Worker answers /api/*, the reading page of a link (/s/*, docs/PERSIST.md §5.12) and the Library (/library, home\'s document: '
+  + 'the folder /library/ is also there, and must not answer it, docs/LIBRARY.md); every other page and file is served as before');
 expect(JSON.stringify(dev.assets.run_worker_first) === JSON.stringify(prod.assets.run_worker_first), 'locally too, the same paths reach the Worker');
 const bindings = (c) => JSON.stringify([
   (c.d1_databases || []).map((d) => d.binding),
@@ -126,9 +127,9 @@ const DOCUMENTS = ['index.html', 'edit.html', 'share.html'];
 const refs = [];
 for (const doc of DOCUMENTS) {
   const html = fs.readFileSync(path.join(root, doc), 'utf8');
-  // The reading page is served at /s/<id>, so its files are named from the root.
+  // The reading page is served at /s/<id>, and home at /library/<id> (docs/LIBRARY.md), so their files are named from the root.
   const own = [...html.matchAll(/(?:src|href)="([^"#:?]+)(?:\?[^"]*)?"/g)].map((m) => m[1].replace(/^\.\//, ''))
-    .map((r) => (doc === 'share.html' ? r.replace(/^\//, '') : r))
+    .map((r) => (doc === 'share.html' || doc === 'index.html' ? r.replace(/^\//, '') : r))
     .filter((r) => r && !r.startsWith('/') && !/^beluga_web\./.test(r));
   expect(own.length > 4, `${doc} names the files it loads (${own.length})`);
   refs.push(...own);

@@ -43,3 +43,7 @@ beluga.grammar
 eslint.config.mjs
 package.json
 package-lock.json
+# The Library's tooling and what it is made from: the pages read library/records.json and library/data/ (docs/LIBRARY.md).
+library/*.mjs
+library/catalog.json
+library/verdicts.json

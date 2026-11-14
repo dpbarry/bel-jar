@@ -26,7 +26,8 @@
 import {
   sha256, normalizeManifest, isHash, versionsLimit, versionSummary, QUOTA,
   SHARE_LIMIT, SHARE_BYTES, isShareId, newShareId, shareVersion, shareOrder, shareView,
-  MEMBER_LIMIT, normalizeHandle, checkVerdict, submissionView, normalizeListing, listingView,
+  MEMBER_LIMIT, normalizeHandle, checkVerdict, submissionView, normalizeListing, listingView, libraryEntry, LIBRARY_LIMIT,
+  NOTICE_LIMIT, verdictFacts, noticeView, noticeIds,
 } from './protocol.mjs';
 
 const copy = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
@@ -67,6 +68,7 @@ export function createMemoryServer(opts = {}) {
   const joinLinks = new Map(); // id → { project, createdAt }
   const submissions = new Map(); // id → { project, version, state, createdAt, checkedAt, verdict }
   const listings = new Map(); // pid → { id, title, summary, tags, createdAt, updatedAt }
+  const notices = new Map(); // id → { account, project, facts, createdAt, readAt }
   const handleOf = opts.handleOf || (() => null);
   const accountOf = opts.accountOf || (() => null);
   const makeShareId = opts.shareId || newShareId;
@@ -246,6 +248,7 @@ export function createMemoryServer(opts = {}) {
         forgetPeople(pid);
         for (const [id, sub] of submissions) if (sub.project === pid) submissions.delete(id);
         listings.delete(pid);
+        for (const [id, n] of notices) if (n.project === pid) notices.delete(id);
         return { ok: true, version };
       },
 
@@ -445,6 +448,25 @@ export function createMemoryServer(opts = {}) {
         return listingView(row, await api.submissions(pid));
       },
 
+      async notices() {
+        // Newest first; made in the same moment, the one made later first.
+        return [...notices].filter(([, n]) => n.account === account).reverse().sort((a, b) => b[1].createdAt - a[1].createdAt)
+          .slice(0, NOTICE_LIMIT).map(([id, n]) => noticeView({ id, project: n.project, facts: copy(n.facts), createdAt: n.createdAt, readAt: n.readAt }));
+      },
+
+      async markNotices(o) {
+        const at = now();
+        for (const id of noticeIds(o, 'read')) {
+          const n = notices.get(id);
+          if (n && n.account === account && !n.readAt) n.readAt = at;
+        }
+        for (const id of noticeIds(o, 'dismiss')) {
+          const n = notices.get(id);
+          if (n && n.account === account) notices.delete(id);
+        }
+        return { ok: true };
+      },
+
       async settings() {
         const s = settings.get(account);
         if (!s) return null;
@@ -493,9 +515,66 @@ export function createMemoryServer(opts = {}) {
     return shareView({ manifest: v.manifest, version: v.version, createdAt: v.createdAt, follows: !s.version, by: handleOf(s.owner) }, texts);
   }
 
+  /** One listing as the Library reads it (protocol.mjs `libraryEntry`), the texts of its version when `withTexts`. */
+  function entryOf(pid, row, withTexts) {
+    const p = projects.get(pid);
+    if (!p) return null;
+    const subs = [...submissions].filter(([, sub]) => sub.project === pid)
+      .map(([id, sub]) => submissionView({ id, ...sub })).sort((a, b) => b.version - a.version);
+    const shown = listingView(row, subs).shown;
+    if (!shown) return null;
+    const v = p.versions.find((x) => x.version === shown.version);
+    if (!v || v.deleted) return null;
+    const handles = [handleOf(p.owner)].concat([...membersOf(pid)].sort((a, b) => a[1] - b[1]).map(([a]) => handleOf(a)));
+    if (!withTexts) return libraryEntry({ row, shown, handles, manifest: v.manifest });
+    const b = pool(p.owner);
+    const texts = {};
+    let size = 0;
+    for (const f of v.manifest.files) {
+      if (texts[f.hash] != null || !b.has(f.hash)) continue;
+      texts[f.hash] = b.get(f.hash);
+      size += bytes(texts[f.hash]);
+    }
+    if (size > shareBytes) return { error: 'too-large' };
+    return libraryEntry({ row, shown, handles, manifest: v.manifest }, texts);
+  }
+
+  /**
+   * A verdict reaches everyone on its project (docs/MARKETPLACE.md §5): one notice
+   * each, the owner and the members; each keeps its newest NOTICE_LIMIT.
+   */
+  function noticeVerdict(sub, verdict) {
+    const p = projects.get(sub.project);
+    if (!p) return;
+    const row = listings.get(sub.project);
+    const facts = verdictFacts({ version: sub.version, verdict, title: row ? row.title : null });
+    const people = [p.owner, ...[...membersOf(sub.project)].map(([a]) => a)];
+    const at = now();
+    for (const account of new Set(people)) {
+      notices.set(makeShareId(), { account, project: sub.project, facts: copy(facts), createdAt: at, readAt: null });
+      const mine = [...notices].filter(([, n]) => n.account === account).sort((a, b) => b[1].createdAt - a[1].createdAt);
+      for (const [id] of mine.slice(NOTICE_LIMIT)) notices.delete(id);
+    }
+  }
+
+  /** Every listed project, to anyone (docs/LIBRARY.md §6): newest first, a draft never. */
+  async function readLibrary() {
+    return [...listings].sort((a, b) => b[1].createdAt - a[1].createdAt)
+      .map(([pid, row]) => entryOf(pid, row, false)).filter(Boolean).slice(0, LIBRARY_LIMIT);
+  }
+
+  /** One listed project with its files, to anyone: null when it is not listed. */
+  async function readListing(id) {
+    if (!isShareId(id)) return null;
+    for (const [pid, row] of listings) if (row.id === id) return entryOf(pid, row, true);
+    return null;
+  }
+
   return {
     transport,
     readShare,
+    readLibrary,
+    readListing,
 
     /** For tests: a verdict posted for a submission, as the verifier would. False when it is not one. */
     postVerdict(id, verdict) {
@@ -503,6 +582,7 @@ export function createMemoryServer(opts = {}) {
       const v = checkVerdict(verdict);
       if (!sub || !v) return false;
       Object.assign(sub, { state: 'done', checkedAt: now(), verdict: v });
+      noticeVerdict(sub, v);
       return true;
     },
 

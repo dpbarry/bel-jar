@@ -43,6 +43,8 @@ const SHELL_ENTRIES = [
   'home.mjs',
   // The reading page of a link (share.html): the parser and the highlighter, no editor.
   'share.mjs',
+  // A record's code on the Library (home, and the editor's window): the parser, loaded when first needed.
+  'library-code.mjs',
 ];
 
 const entryPoints = SHELL_ENTRIES.map((rel) => join(jsRoot, rel));

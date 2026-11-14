@@ -7,11 +7,13 @@
   var PRIVACY_ANY = /(?:^|\/)privacy(?:\.html)?\/?$/;
   var SHARE_PATH = /(?:^|\/)s\/([^/]*)\/?$/;
   var SHARE_PAGE = /(?:^|\/)share(?:\.html)?\/?$/;
+  var LIBRARY_PATH = /(?:^|\/)library(?:\/([^/.]*))?\/?$/;
+  var RECORD_ID = /^(?:[a-z0-9][a-z0-9-]{0,47}|[A-Za-z0-9_-]{22})$/;
   var SHARE_ID = /^[A-Za-z0-9_-]{22}$/;
   function short() {
     if (g.BELJAR_DEPLOYED) return true;
     const path = g.location && typeof g.location.pathname === "string" ? g.location.pathname : "";
-    return EDIT_SHORT.test(path) || SHARE_PATH.test(path);
+    return EDIT_SHORT.test(path) || SHARE_PATH.test(path) || LIBRARY_PATH.test(path);
   }
   function query(pairs) {
     const parts = [];
@@ -48,6 +50,15 @@
       return rel;
     }
   }
+  function libraryUrl(id, absolute) {
+    const rel = short() ? "/library" + (id ? "/" + encodeURIComponent(id) : "") : "index.html?library" + (id ? "=" + encodeURIComponent(id) : "");
+    if (!absolute) return rel;
+    try {
+      return new URL(rel, g.location && g.location.href ? g.location.href : "https://beljar.deanbarry.com/").href;
+    } catch (_) {
+      return rel;
+    }
+  }
   function joinUrl(id, absolute) {
     const rel = short() ? "/j/" + encodeURIComponent(id) : "index.html" + query([["join", id]]);
     if (!absolute) return rel;
@@ -66,6 +77,8 @@
     const p = String(loc && loc.pathname || "");
     if (EDIT_ANY.test(p)) return "edit";
     if (SHARE_PATH.test(p) || SHARE_PAGE.test(p)) return "share";
+    if (LIBRARY_PATH.test(p)) return "library";
+    if (!EDIT_ANY.test(p) && !PRIVACY_ANY.test(p) && hasParam(loc, "library")) return "library";
     return PRIVACY_ANY.test(p) ? "privacy" : "home";
   }
   function projectParam(loc, name) {
@@ -85,6 +98,9 @@
   }
   function projectOf(loc) {
     return pageOf(loc) === "edit" ? projectParam(loc, "p") : null;
+  }
+  function hasParam(loc, name) {
+    return String(loc && loc.search || "").replace(/^\?/, "").split("&").some((pair) => pair === name || pair.startsWith(name + "="));
   }
   function param(loc, name) {
     for (const pair of String(loc && loc.search || "").replace(/^\?/, "").split("&")) {
@@ -110,6 +126,19 @@
       }
     }
     return id && SHARE_ID.test(id) ? id : null;
+  }
+  function recordOf(loc) {
+    if (pageOf(loc) !== "library") return null;
+    const m = LIBRARY_PATH.exec(String(loc.pathname || ""));
+    let id = m && m[1] ? m[1] : param(loc, "library");
+    if (m && m[1]) {
+      try {
+        id = decodeURIComponent(id);
+      } catch (_) {
+        return null;
+      }
+    }
+    return id && RECORD_ID.test(id) ? id : null;
   }
   function copyOf(loc) {
     if (pageOf(loc) !== "home") return null;
@@ -139,7 +168,14 @@
     const h = g.history;
     const l = g.location;
     if (!h || !l || typeof h.replaceState !== "function") return false;
-    h.replaceState(h.state, "", url + String(l.hash || ""));
+    const u = String(url);
+    h.replaceState(h.state, "", u.includes("#") ? u : u + String(l.hash || ""));
+    return true;
+  }
+  function show(url) {
+    const h = g.history;
+    if (!h || typeof h.pushState !== "function") return false;
+    h.pushState(null, "", url);
     return true;
   }
   function nameProject(pid) {
@@ -150,6 +186,7 @@
   var Routes = {
     PROJECT_ID,
     SHARE_ID,
+    RECORD_ID,
     ISSUES_URL,
     CONTACT_URL,
     homeUrl,
@@ -157,6 +194,7 @@
     privacyUrl,
     shareUrl,
     joinUrl,
+    libraryUrl,
     signInUrl,
     pageOf,
     projectOf,
@@ -164,7 +202,9 @@
     shareOf,
     copyOf,
     joinOf,
+    recordOf,
     go,
+    show,
     settle,
     nameProject,
     reportIssue
@@ -1711,12 +1751,12 @@
       const meta = normalizeMeta(pid, store3.get(metaKey(pid)));
       if (!meta) return null;
       const tree = copyTree(peekTree(pid));
-      const texts = {};
-      for (const f of tree.files) texts[f.id] = getText(f.id, pid);
+      const texts2 = {};
+      for (const f of tree.files) texts2[f.id] = getText(f.id, pid);
       const conflicted = /* @__PURE__ */ new Set();
       const prefix = projectPrefix(pid) + "conflict/";
       for (const key of store3.keys(prefix)) conflicted.add(key.slice(prefix.length));
-      return { meta, tree, texts, conflicted };
+      return { meta, tree, texts: texts2, conflicted };
     }
     function applyProject(pid, next, opts2) {
       const o = opts2 || {};
@@ -1869,14 +1909,14 @@
   function create(deps) {
     var work2 = deps.work;
     var settings2 = deps.settings;
-    function dirOf2(name) {
+    function dirOf3(name) {
       var i = String(name || "").lastIndexOf("/");
       return i === -1 ? "" : name.slice(0, i);
     }
     function notifyProjectTreeChanged(kind) {
-      var g23 = typeof window !== "undefined" ? window : null;
-      if (g23 && typeof g23.dispatchEvent === "function") {
-        g23.dispatchEvent(new CustomEvent("beljar:project-tree-changed", { detail: { kind } }));
+      var g28 = typeof window !== "undefined" ? window : null;
+      if (g28 && typeof g28.dispatchEvent === "function") {
+        g28.dispatchEvent(new CustomEvent("beljar:project-tree-changed", { detail: { kind } }));
       }
     }
     function listFiles() {
@@ -2342,7 +2382,7 @@
       if (idx === -1) return null;
       var deletedName = files2[idx].name;
       if (/\.cfg$/i.test(deletedName)) {
-        removeActiveCfgForDir(dirOf2(deletedName), deletedName);
+        removeActiveCfgForDir(dirOf3(deletedName), deletedName);
       }
       files2.splice(idx, 1);
       writeFiles(files2);
@@ -2405,9 +2445,9 @@
       return t && t.charAt(0) !== "%" && isCfgEntryToken2(t);
     }
     function cfgTextForRewrite(fileId) {
-      var g23 = typeof window !== "undefined" ? window : null;
-      if (g23) {
-        var ed = g23.CurrentEditor;
+      var g28 = typeof window !== "undefined" ? window : null;
+      if (g28) {
+        var ed = g28.CurrentEditor;
         if (fileId === getActiveFileId() && ed && typeof ed.getValue === "function") {
           return String(ed.getValue() ?? "");
         }
@@ -2416,17 +2456,17 @@
     }
     function notifyCfgRewritten(fileIds) {
       if (!fileIds.length) return;
-      var g23 = typeof window !== "undefined" ? window : null;
-      if (g23 && typeof g23.dispatchEvent === "function") {
-        g23.dispatchEvent(new CustomEvent("beljar:cfg-rewritten", { detail: { fileIds } }));
+      var g28 = typeof window !== "undefined" ? window : null;
+      if (g28 && typeof g28.dispatchEvent === "function") {
+        g28.dispatchEvent(new CustomEvent("beljar:cfg-rewritten", { detail: { fileIds } }));
       }
     }
     function rewriteCfgBody(text, cfgDir, oldName, newName) {
       var lines = String(text == null ? "" : text).split("\n");
       var out = [];
       var changed = false;
-      var oldDir = dirOf2(oldName);
-      var newDir = newName != null ? dirOf2(newName) : null;
+      var oldDir = dirOf3(oldName);
+      var newDir = newName != null ? dirOf3(newName) : null;
       for (var i = 0; i < lines.length; i++) {
         var line3 = lines[i];
         var t = line3.trim();
@@ -2463,7 +2503,7 @@
       for (var i = 0; i < files2.length; i++) {
         var fn = files2[i].name;
         if (!/\.cfg$/i.test(fn)) continue;
-        var cfgDir = dirOf2(fn);
+        var cfgDir = dirOf3(fn);
         var text = cfgTextForRewrite(files2[i].id);
         if (!cfgListsEntry(text, cfgDir, oldName)) continue;
         var updated = rewriteCfgBody(text, cfgDir, oldName, newName);
@@ -2494,7 +2534,7 @@
     function addEntryToCfg(cfgPath, fileName) {
       var cfg = cfgFileByPath(cfgPath);
       if (!cfg) return false;
-      var dir = dirOf2(cfgPath);
+      var dir = dirOf3(cfgPath);
       var rel = relToCfgDir(dir, fileName);
       if (rel == null || rel === "") return false;
       var text = String(getFileText(cfg.id) || "");
@@ -2506,7 +2546,7 @@
     function prependEntryToCfg(cfgPath, fileName) {
       var cfg = cfgFileByPath(cfgPath);
       if (!cfg) return false;
-      var dir = dirOf2(cfgPath);
+      var dir = dirOf3(cfgPath);
       var rel = relToCfgDir(dir, fileName);
       if (rel == null || rel === "") return false;
       var text = String(getFileText(cfg.id) || "");
@@ -2533,7 +2573,7 @@
     function removeEntryFromCfg(cfgPath, fileName) {
       var cfg = cfgFileByPath(cfgPath);
       if (!cfg) return false;
-      var updated = rewriteCfgBody(getFileText(cfg.id), dirOf2(cfgPath), fileName, null);
+      var updated = rewriteCfgBody(getFileText(cfg.id), dirOf3(cfgPath), fileName, null);
       if (updated == null) return false;
       setFileText(cfg.id, updated);
       return true;
@@ -2541,7 +2581,7 @@
     function moveEntryInCfg(cfgPath, fileName, delta) {
       var cfg = cfgFileByPath(cfgPath);
       if (!cfg) return false;
-      var dir = dirOf2(cfgPath);
+      var dir = dirOf3(cfgPath);
       var lines = String(getFileText(cfg.id) || "").split("\n");
       var entryLineIdx = [];
       var targetAt = -1;
@@ -2864,10 +2904,10 @@
       opts = opts || {};
       var documentId = opts.documentId;
       if (!documentId) throw new Error("createPersist needs a documentId");
-      var loaded = load(documentId);
-      var state2 = loaded.state;
-      var base = loaded.base;
-      var conflicted = loaded.conflicted;
+      var loaded2 = load(documentId);
+      var state2 = loaded2.state;
+      var base = loaded2.base;
+      var conflicted = loaded2.conflicted;
       var saveTimer = null;
       var providers2 = null;
       var reconciling = false;
@@ -2922,14 +2962,14 @@
       function canShow() {
         return !providers2 || typeof providers2.applyExternalText === "function";
       }
-      function show3(text) {
+      function show5(text) {
         state2.editor.text = text;
         if (providers2 && typeof providers2.applyExternalText === "function") providers2.applyExternalText(text);
       }
       function announceConflict(source) {
-        var g23 = typeof window !== "undefined" ? window : null;
-        if (g23 && typeof g23.dispatchEvent === "function" && typeof CustomEvent === "function") {
-          g23.dispatchEvent(new CustomEvent("beljar:text-conflict", { detail: { fileId: documentId, source } }));
+        var g28 = typeof window !== "undefined" ? window : null;
+        if (g28 && typeof g28.dispatchEvent === "function" && typeof CustomEvent === "function") {
+          g28.dispatchEvent(new CustomEvent("beljar:text-conflict", { detail: { fileId: documentId, source } }));
         }
       }
       function reconcile() {
@@ -2966,12 +3006,12 @@
             base = stored;
           } else if (mine === base && canShow()) {
             base = stored;
-            show3(stored);
+            show5(stored);
           } else {
             var m = merge3(base, mine, stored);
             if (m.ok && canShow()) {
               base = stored;
-              show3(m.text);
+              show5(m.text);
               scheduleSave();
             } else {
               var source = work2.textOrigin(documentId) === "sync" ? "device" : "tab";
@@ -3089,7 +3129,7 @@
         var mine = peekText();
         if (choice === "theirs") {
           base = theirs;
-          show3(theirs);
+          show5(theirs);
           conflicted = false;
           work2.removeConflict(documentId);
           return { ok: true, copyId: null };
@@ -3426,7 +3466,9 @@
     "submissions",
     "publish",
     "unpublish",
-    "listing"
+    "listing",
+    "notices",
+    "markNotices"
   ]);
   var QUOTA = { projects: 1e3, textBytes: 1024 * 1024 * 1024 };
   var SHARE_BYTES = 8 * 1024 * 1024;
@@ -3469,14 +3511,14 @@
         const s1 = (y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ y >>> 10;
         w[t] = w[t - 16] + s0 + w[t - 7] + s1 | 0;
       }
-      let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g23 = h[6], k = h[7];
+      let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g28 = h[6], k = h[7];
       for (let t = 0; t < 64; t++) {
         const S1 = (e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7);
-        const t1 = k + S1 + (e & f ^ ~e & g23) + SHA_K[t] + w[t] | 0;
+        const t1 = k + S1 + (e & f ^ ~e & g28) + SHA_K[t] + w[t] | 0;
         const S0 = (a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10);
         const t2 = S0 + (a & b ^ a & c ^ b & c) | 0;
-        k = g23;
-        g23 = f;
+        k = g28;
+        g28 = f;
         f = e;
         e = d + t1 | 0;
         d = c;
@@ -3490,7 +3532,7 @@
       h[3] += d;
       h[4] += e;
       h[5] += f;
-      h[6] += g23;
+      h[6] += g28;
       h[7] += k;
     }
     let s = "";
@@ -4044,14 +4086,14 @@
       }
       return out;
     }
-    function tooMuchToCarry(texts) {
-      const all = Object.values(texts);
+    function tooMuchToCarry(texts2) {
+      const all = Object.values(texts2);
       if (all.length > CARRY_TEXTS) return true;
       let size = 0;
       for (const t of all) if ((size += utf8Bytes2(t)) > CARRY_BYTES) return true;
       return false;
     }
-    async function upload(pid, texts) {
+    async function upload(pid, texts2) {
       let batch = {};
       let count = 0;
       let size = 0;
@@ -4064,7 +4106,7 @@
         count = 0;
         size = 0;
       };
-      for (const [h, t] of Object.entries(texts)) {
+      for (const [h, t] of Object.entries(texts2)) {
         const b = utf8Bytes2(t);
         if (count && (count >= CARRY_TEXTS || size + b > CARRY_BYTES)) await send();
         batch[h] = t;
@@ -4074,8 +4116,8 @@
       await send();
     }
     async function push2(pid, local, rec, base) {
-      const texts = /* @__PURE__ */ new Map();
-      for (const f of local.tree.files) texts.set(local.hashes[f.id], local.texts[f.id]);
+      const texts2 = /* @__PURE__ */ new Map();
+      for (const f of local.tree.files) texts2.set(local.hashes[f.id], local.texts[f.id]);
       let carried = freshTexts(local, rec);
       if (tooMuchToCarry(carried)) {
         await upload(pid, carried);
@@ -4093,8 +4135,8 @@
       if (res && !res.ok && Array.isArray(res.missing) && res.missing.length) {
         const more = {};
         for (const h of res.missing) {
-          if (!texts.has(h)) throw bad("the server asked for a file this version never named");
-          more[h] = texts.get(h);
+          if (!texts2.has(h)) throw bad("the server asked for a file this version never named");
+          more[h] = texts2.get(h);
         }
         if (tooMuchToCarry(more)) {
           await upload(pid, more);
@@ -4140,15 +4182,15 @@
     async function pull(pid, local, rec, head) {
       const theirs = head.manifest;
       const base = rec && rec.version ? rec.manifest : emptyManifest();
-      const texts = /* @__PURE__ */ new Map();
-      for (const f of local.tree.files) texts.set(local.hashes[f.id], local.texts[f.id]);
+      const texts2 = /* @__PURE__ */ new Map();
+      for (const f of local.tree.files) texts2.set(local.hashes[f.id], local.texts[f.id]);
       for (let fetched = false; ; ) {
         const r = mergeProject({
           base,
           mine: local.manifest,
           mineTexts: local.texts,
           theirs,
-          text: (h) => texts.get(h),
+          text: (h) => texts2.get(h),
           conflicted: local.conflicted,
           newFileId: () => work2.newFileId(pid),
           // "Changed in two places: Ask about every file" (Settings > Account).
@@ -4159,9 +4201,9 @@
           const got = await fetchSome(pid, r.needs);
           const named = new Set(theirs.files.map((f) => f.hash));
           for (const h of r.needs) {
-            if (got.has(h)) texts.set(h, got.get(h));
+            if (got.has(h)) texts2.set(h, got.get(h));
             else if (named.has(h)) throw bad("the server is missing a file its version lists");
-            else texts.set(h, null);
+            else texts2.set(h, null);
           }
           fetched = true;
           continue;
@@ -4229,12 +4271,12 @@
       if (head.deleted) return { state: "deleted", name: null, texts: {} };
       const byId2 = new Map(head.manifest.files.map((f) => [f.id, f]));
       const got = await fetchTexts(pid, [...new Set(fids.map((id) => byId2.get(id)).filter(Boolean).map((f) => f.hash))]);
-      const texts = {};
+      const texts2 = {};
       for (const id of fids) {
         const f = byId2.get(id);
-        texts[id] = f ? got.get(f.hash) : null;
+        texts2[id] = f ? got.get(f.hash) : null;
       }
-      return { state: "present", name: head.manifest.name, texts };
+      return { state: "present", name: head.manifest.name, texts: texts2 };
     }
     async function useCloud(pid) {
       const head = readHead(await call("head", pid));
@@ -5133,9 +5175,9 @@
     treeNoticeQueued = true;
     Promise.resolve().then(function() {
       treeNoticeQueued = false;
-      var g23 = typeof window !== "undefined" ? window : null;
-      if (g23 && typeof g23.dispatchEvent === "function" && typeof CustomEvent === "function") {
-        g23.dispatchEvent(new CustomEvent("beljar:project-tree-changed", { detail: { kind: "external" } }));
+      var g28 = typeof window !== "undefined" ? window : null;
+      if (g28 && typeof g28.dispatchEvent === "function" && typeof CustomEvent === "function") {
+        g28.dispatchEvent(new CustomEvent("beljar:project-tree-changed", { detail: { kind: "external" } }));
       }
     });
   }
@@ -5556,6 +5598,13 @@
     handOver: function(pid, handle) {
       return syncTransport ? syncTransport.handOver(pid, handle) : Promise.resolve(null);
     },
+    // Notices the server makes (docs/MARKETPLACE.md §5, js/ui/remote-notices.mjs): signed in only, null otherwise.
+    notices: function() {
+      return syncTransport ? syncTransport.notices() : Promise.resolve(null);
+    },
+    markNotices: function(o) {
+      return syncTransport ? syncTransport.markNotices(o) : Promise.resolve(null);
+    },
     /** Follow an invite link: { ok, pid } once the account is on it; sync brings the project down. */
     joinProject: function(id) {
       return syncTransport ? syncTransport.join(id) : Promise.resolve(null);
@@ -5707,8 +5756,8 @@
   }
   function separatedFromAnchor(x, y, w, h, anchor, gap) {
     const tr = anchor;
-    const g23 = gap;
-    return x + w <= tr.left - g23 || x >= tr.right + g23 || y + h <= tr.top - g23 || y >= tr.bottom + g23;
+    const g28 = gap;
+    return x + w <= tr.left - g28 || x >= tr.right + g28 || y + h <= tr.top - g28 || y >= tr.bottom + g28;
   }
   function overlapAreaWithAnchor(x, y, w, h, anchor) {
     const tr = anchor;
@@ -5724,15 +5773,15 @@
     const y2 = Math.min(vh - m, y + h) - Math.max(m, y);
     return Math.max(0, x2) * Math.max(0, y2);
   }
-  function computePointMenuPlacement(tw, th, vw, vh, m, g23, tr) {
-    let x = tr.left + g23;
-    let y = tr.top + g23;
-    if (x + tw > vw - m) x = tr.left - g23 - tw;
-    if (y + th > vh - m) y = tr.top - g23 - th;
+  function computePointMenuPlacement(tw, th, vw, vh, m, g28, tr) {
+    let x = tr.left + g28;
+    let y = tr.top + g28;
+    if (x + tw > vw - m) x = tr.left - g28 - tw;
+    if (y + th > vh - m) y = tr.top - g28 - th;
     const c = clampToViewport(x, y, tw, th, vw, vh, m);
     return { x: c.x, y: c.y, placement: "menu" };
   }
-  function computeSideMenuPlacement(tw, th, vw, vh, m, g23, tr, side, align) {
+  function computeSideMenuPlacement(tw, th, vw, vh, m, g28, tr, side, align) {
     const ah = tr.bottom - tr.top;
     const aw = tr.right - tr.left;
     const alignY = () => {
@@ -5748,34 +5797,34 @@
     let x;
     let y;
     if (side === "right") {
-      x = tr.right + g23;
-      if (x + tw > vw - m) x = tr.left - g23 - tw;
+      x = tr.right + g28;
+      if (x + tw > vw - m) x = tr.left - g28 - tw;
       y = alignY();
       y = Math.min(Math.max(m, y), Math.max(m, vh - m - th));
     } else if (side === "left") {
-      x = tr.left - g23 - tw;
-      if (x < m) x = tr.right + g23;
+      x = tr.left - g28 - tw;
+      if (x < m) x = tr.right + g28;
       y = alignY();
       y = Math.min(Math.max(m, y), Math.max(m, vh - m - th));
     } else if (side === "bottom") {
-      y = tr.bottom + g23;
-      if (y + th > vh - m) y = tr.top - g23 - th;
+      y = tr.bottom + g28;
+      if (y + th > vh - m) y = tr.top - g28 - th;
       x = alignX();
       x = Math.min(Math.max(m, x), Math.max(m, vw - m - tw));
     } else {
-      y = tr.top - g23 - th;
-      if (y < m) y = tr.bottom + g23;
+      y = tr.top - g28 - th;
+      if (y < m) y = tr.bottom + g28;
       x = alignX();
       x = Math.min(Math.max(m, x), Math.max(m, vw - m - tw));
     }
     const c = clampToViewport(x, y, tw, th, vw, vh, m);
     return { x: c.x, y: c.y, placement: "menu" };
   }
-  function computeMenuPlacementFull(opts, tw, th, vw, vh, m, g23, tr) {
+  function computeMenuPlacementFull(opts, tw, th, vw, vh, m, g28, tr) {
     const side = opts.side;
     const align = opts.align ?? "start";
-    if (!side) return computePointMenuPlacement(tw, th, vw, vh, m, g23, tr);
-    return computeSideMenuPlacement(tw, th, vw, vh, m, g23, tr, side, align);
+    if (!side) return computePointMenuPlacement(tw, th, vw, vh, m, g28, tr);
+    return computeSideMenuPlacement(tw, th, vw, vh, m, g28, tr, side, align);
   }
   function computePosition(opts) {
     const tw = opts.width;
@@ -5786,14 +5835,14 @@
     const gap = opts.gap ?? DEFAULT_GAP;
     const tr = normalizeAnchor(opts.anchor);
     const m = margin;
-    const g23 = gap;
+    const g28 = gap;
     if (opts.mode === "menu") {
-      return computeMenuPlacementFull(opts, tw, th, vw, vh, m, g23, tr);
+      return computeMenuPlacementFull(opts, tw, th, vw, vh, m, g28, tr);
     }
     const preferPlacement = opts.preferPlacement ?? PREFERENCE_TOOLTIP;
     const requireSeparation = opts.requireSeparation !== false;
     const fits = (x, y) => fitsViewport(x, y, tw, th, vw, vh, m);
-    const sep = (x, y) => !requireSeparation || separatedFromAnchor(x, y, tw, th, tr, g23);
+    const sep = (x, y) => !requireSeparation || separatedFromAnchor(x, y, tw, th, tr, g28);
     const clampY = (x, y) => {
       const iy = Math.min(Math.max(m, y), Math.max(m, vh - m - th));
       return { x, y: iy };
@@ -5805,28 +5854,28 @@
     function tryPlacement(side) {
       switch (side) {
         case "right": {
-          const x = tr.right + g23;
+          const x = tr.right + g28;
           if (x + tw > vw - m) return null;
           const { y } = clampY(x, tr.top + (tr.bottom - tr.top) / 2 - th / 2);
           if (!fits(x, y) || !sep(x, y)) return null;
           return { x, y, placement: side };
         }
         case "left": {
-          const x = tr.left - g23 - tw;
+          const x = tr.left - g28 - tw;
           if (x < m) return null;
           const { y } = clampY(x, tr.top + (tr.bottom - tr.top) / 2 - th / 2);
           if (!fits(x, y) || !sep(x, y)) return null;
           return { x, y, placement: side };
         }
         case "bottom": {
-          const y = tr.bottom + g23;
+          const y = tr.bottom + g28;
           if (y + th > vh - m) return null;
           const { x } = clampX(tr.left + (tr.right - tr.left) / 2 - tw / 2, y);
           if (!fits(x, y) || !sep(x, y)) return null;
           return { x, y, placement: side };
         }
         case "top": {
-          const y = tr.top - g23 - th;
+          const y = tr.top - g28 - th;
           if (y < m) return null;
           const { x } = clampX(tr.left + (tr.right - tr.left) / 2 - tw / 2, y);
           if (!fits(x, y) || !sep(x, y)) return null;
@@ -5841,10 +5890,10 @@
       if (pos) return pos;
     }
     const emergency = [
-      () => ({ x: m, y: tr.bottom + g23 }),
-      () => ({ x: vw - m - tw, y: tr.bottom + g23 }),
-      () => ({ x: tr.left - g23 - tw, y: vh - m - th }),
-      () => ({ x: tr.right + g23, y: vh - m - th }),
+      () => ({ x: m, y: tr.bottom + g28 }),
+      () => ({ x: vw - m - tw, y: tr.bottom + g28 }),
+      () => ({ x: tr.left - g28 - tw, y: vh - m - th }),
+      () => ({ x: tr.right + g28, y: vh - m - th }),
       () => ({ x: m, y: m })
     ];
     let best = null;
@@ -5865,7 +5914,7 @@
       }
     }
     if (best) return best;
-    const c = clampToViewport(tr.right + g23, tr.bottom + g23, tw, th, vw, vh, m);
+    const c = clampToViewport(tr.right + g28, tr.bottom + g28, tw, th, vw, vh, m);
     return { x: c.x, y: c.y, placement: "fallback" };
   }
   var FloatingRectPlacement = {
@@ -5974,12 +6023,12 @@
     } catch (_) {
     }
   }
-  function prepareOverflow(el5) {
-    if (!el5._belOverflowTipBound) return;
-    const getText = el5._belOverflowGetText;
-    const text = el5.scrollWidth > el5.clientWidth ? getText ? getText() : (el5.textContent || "").trim() : "";
-    if (text) el5.setAttribute("data-tooltip", text);
-    else el5.removeAttribute("data-tooltip");
+  function prepareOverflow(el9) {
+    if (!el9._belOverflowTipBound) return;
+    const getText = el9._belOverflowGetText;
+    const text = el9.scrollWidth > el9.clientWidth ? getText ? getText() : (el9.textContent || "").trim() : "";
+    if (text) el9.setAttribute("data-tooltip", text);
+    else el9.removeAttribute("data-tooltip");
   }
   function tooltipIsShowing() {
     return !!(tooltipRoot && !tooltipRoot.hidden && !tooltipRoot.classList.contains("is-leaving"));
@@ -6129,8 +6178,8 @@
   function tooltipRectEl(anchor) {
     const fn = anchor._belTooltipRectEl;
     if (typeof fn === "function") {
-      const el5 = fn(anchor);
-      if (el5 && el5.nodeType === 1 && el5.isConnected) return el5;
+      const el9 = fn(anchor);
+      if (el9 && el9.nodeType === 1 && el9.isConnected) return el9;
     }
     return anchor;
   }
@@ -6350,55 +6399,55 @@
     tooltipRoot.style.left = "";
     tooltipRoot.style.top = "";
   }
-  function bindTooltipEl(el5) {
-    if (!el5 || el5.nodeType !== 1 || el5._belTooltipBound) return;
-    el5._belTooltipBound = true;
-    el5.addEventListener("mouseenter", (ev) => {
+  function bindTooltipEl(el9) {
+    if (!el9 || el9.nodeType !== 1 || el9._belTooltipBound) return;
+    el9._belTooltipBound = true;
+    el9.addEventListener("mouseenter", (ev) => {
       if (!frp().prefersFineHover()) return;
       syncTooltipToPointer(ev.clientX, ev.clientY);
     });
-    el5.addEventListener("mouseleave", (ev) => {
+    el9.addEventListener("mouseleave", (ev) => {
       if (!frp().prefersFineHover()) return;
-      if (tooltipSuppressLeaveUntilPointerUp === el5) return;
+      if (tooltipSuppressLeaveUntilPointerUp === el9) return;
       syncTooltipToPointer(ev.clientX, ev.clientY);
     });
-    el5.addEventListener("focusin", () => {
-      if (!el5.matches(":focus-visible")) return;
-      if (tooltipAnchor === el5 && !tooltipRoot.hidden && !tooltipRoot.classList.contains("is-leaving")) {
+    el9.addEventListener("focusin", () => {
+      if (!el9.matches(":focus-visible")) return;
+      if (tooltipAnchor === el9 && !tooltipRoot.hidden && !tooltipRoot.classList.contains("is-leaving")) {
         return;
       }
-      showTooltip(el5);
+      showTooltip(el9);
     });
-    el5.addEventListener("focusout", () => {
-      if (tooltipAnchor === el5) hideTooltip();
+    el9.addEventListener("focusout", () => {
+      if (tooltipAnchor === el9) hideTooltip();
     });
-    el5.addEventListener(
+    el9.addEventListener(
       "pointerdown",
       (e) => {
         if (!frp().prefersFineHover() || !e.isPrimary || e.button !== 0) return;
         if (e.pointerType === "touch") return;
-        tooltipSuppressLeaveUntilPointerUp = el5;
+        tooltipSuppressLeaveUntilPointerUp = el9;
       },
       true
     );
-    el5.addEventListener(
+    el9.addEventListener(
       "touchstart",
       () => {
         if (frp().prefersFineHover()) return;
         clearTimeout(touchShowTimer);
-        touchShowTimer = setTimeout(() => showTooltip(el5), TOUCH_SHOW_DELAY_MS);
+        touchShowTimer = setTimeout(() => showTooltip(el9), TOUCH_SHOW_DELAY_MS);
       },
       { passive: true }
     );
-    el5.addEventListener("touchend", () => {
+    el9.addEventListener("touchend", () => {
       if (frp().prefersFineHover()) return;
       clearTimeout(touchShowTimer);
-      if (tooltipAnchor === el5) hideTooltip();
+      if (tooltipAnchor === el9) hideTooltip();
     });
-    el5.addEventListener("touchcancel", () => {
+    el9.addEventListener("touchcancel", () => {
       if (frp().prefersFineHover()) return;
       clearTimeout(touchShowTimer);
-      if (tooltipAnchor === el5) hideTooltip();
+      if (tooltipAnchor === el9) hideTooltip();
     });
   }
   function bindTooltips() {
@@ -6440,10 +6489,10 @@
       for (let i = 0; i < records2.length; i++) {
         const r = records2[i];
         if (r.type !== "attributes" || r.attributeName !== "data-tooltip" && r.attributeName !== "data-tooltip-errors" && r.attributeName !== "data-tooltip-tone" && r.attributeName !== "data-tooltip-head") continue;
-        const el5 = r.target;
-        if (!el5 || el5.nodeType !== 1) continue;
-        if (r.oldValue === el5.getAttribute(r.attributeName)) continue;
-        refreshTooltipIfAnchored(el5);
+        const el9 = r.target;
+        if (!el9 || el9.nodeType !== 1) continue;
+        if (r.oldValue === el9.getAttribute(r.attributeName)) continue;
+        refreshTooltipIfAnchored(el9);
       }
     });
     tooltipAttrObserver.observe(document.documentElement, {
@@ -6453,46 +6502,46 @@
       attributeFilter: ["data-tooltip", "data-tooltip-errors", "data-tooltip-tone", "data-tooltip-head"]
     });
   }
-  function setTooltip(el5, text, opts) {
-    if (!el5 || el5.nodeType !== 1) return;
+  function setTooltip(el9, text, opts) {
+    if (!el9 || el9.nodeType !== 1) return;
     opts = opts || {};
-    el5.removeAttribute("title");
+    el9.removeAttribute("title");
     const tip2 = text != null ? String(text).trim() : "";
     if (!tip2) {
-      el5.removeAttribute("data-tooltip");
-      if (opts.ariaLabel !== false) el5.removeAttribute("aria-label");
+      el9.removeAttribute("data-tooltip");
+      if (opts.ariaLabel !== false) el9.removeAttribute("aria-label");
       return;
     }
-    const prev = el5.getAttribute("data-tooltip");
-    if (prev !== tip2) el5.setAttribute("data-tooltip", tip2);
-    if (opts.ariaLabel !== false) el5.setAttribute("aria-label", tip2);
-    bindTooltipEl(el5);
+    const prev = el9.getAttribute("data-tooltip");
+    if (prev !== tip2) el9.setAttribute("data-tooltip", tip2);
+    if (opts.ariaLabel !== false) el9.setAttribute("aria-label", tip2);
+    bindTooltipEl(el9);
   }
-  function setRichTooltip(el5, buildFragment, ariaText) {
-    if (!el5 || el5.nodeType !== 1) return;
-    el5.removeAttribute("title");
+  function setRichTooltip(el9, buildFragment, ariaText) {
+    if (!el9 || el9.nodeType !== 1) return;
+    el9.removeAttribute("title");
     if (typeof buildFragment !== "function") {
-      el5._belTooltipRich = null;
-      el5.removeAttribute("data-tooltip-rich");
+      el9._belTooltipRich = null;
+      el9.removeAttribute("data-tooltip-rich");
       return;
     }
-    el5._belTooltipRich = buildFragment;
-    el5.setAttribute("data-tooltip-rich", "");
+    el9._belTooltipRich = buildFragment;
+    el9.setAttribute("data-tooltip-rich", "");
     const aria = ariaText != null ? String(ariaText).trim() : "";
-    if (aria) el5.setAttribute("aria-label", aria);
-    bindTooltipEl(el5);
+    if (aria) el9.setAttribute("aria-label", aria);
+    bindTooltipEl(el9);
   }
-  function bindOverflowTip(el5, getText) {
-    if (!el5 || el5.nodeType !== 1 || el5._belOverflowTipBound) return;
-    el5._belOverflowTipBound = true;
-    el5._belOverflowGetText = getText || null;
-    el5.addEventListener("mouseenter", function() {
+  function bindOverflowTip(el9, getText) {
+    if (!el9 || el9.nodeType !== 1 || el9._belOverflowTipBound) return;
+    el9._belOverflowTipBound = true;
+    el9._belOverflowGetText = getText || null;
+    el9.addEventListener("mouseenter", function() {
       if (!frp().prefersFineHover()) return;
-      const text = el5.scrollWidth > el5.clientWidth ? getText ? getText() : (el5.textContent || "").trim() : "";
-      if (text) el5.setAttribute("data-tooltip", text);
-      else el5.removeAttribute("data-tooltip");
+      const text = el9.scrollWidth > el9.clientWidth ? getText ? getText() : (el9.textContent || "").trim() : "";
+      if (text) el9.setAttribute("data-tooltip", text);
+      else el9.removeAttribute("data-tooltip");
     });
-    bindTooltipEl(el5);
+    bindTooltipEl(el9);
   }
   var Tooltips2 = {
     hide: hideTooltip,
@@ -6506,19 +6555,19 @@
     bindOverflow: bindOverflowTip,
     // Position the tooltip against another element's rect (resolved lazily on
     // each show) while hover behaviour stays on `el`. Falsy result → own rect.
-    setRectEl(el5, fn) {
-      if (el5 && el5.nodeType === 1) el5._belTooltipRectEl = typeof fn === "function" ? fn : null;
+    setRectEl(el9, fn) {
+      if (el9 && el9.nodeType === 1) el9._belTooltipRectEl = typeof fn === "function" ? fn : null;
     },
     // The element the visible tooltip is anchored to (null when hidden). Lets
     // external hover controllers hide only tooltips they own.
     activeAnchor() {
       return tooltipAnchor;
     },
-    suppressAnchor(el5) {
-      suppressedTooltipAnchors.add(el5);
+    suppressAnchor(el9) {
+      suppressedTooltipAnchors.add(el9);
     },
-    releaseAnchor(el5) {
-      suppressedTooltipAnchors.delete(el5);
+    releaseAnchor(el9) {
+      suppressedTooltipAnchors.delete(el9);
     }
   };
   function installTooltips() {
@@ -6843,7 +6892,7 @@
     for (var i = 0; i < queued.length; i++) {
       var a = queued[i].anchor;
       var box = a && a.isConnected ? a.getBoundingClientRect() : null;
-      if (box && box.width > 0 && box.height > 0 && show(Object.assign({}, queued[i], { waited: true }))) return;
+      if (box && box.width > 0 && box.height > 0 && show2(Object.assign({}, queued[i], { waited: true }))) return;
     }
   }
   function waitForAccount(o) {
@@ -6856,7 +6905,7 @@
       });
     }
   }
-  function show(opts) {
+  function show2(opts) {
     const o = opts && typeof opts === "object" ? opts : {};
     const id = o.id != null ? String(o.id) : null;
     const anchor = o.anchor;
@@ -6936,7 +6985,7 @@
     });
   }
   global.Hint = {
-    show,
+    show: show2,
     dismiss,
     wasDismissed,
     isVisible: function(id) {
@@ -7151,8 +7200,8 @@
     }
     function relayoutAll() {
       for (let i = 0; i < openMenus.length; i++) {
-        const { el: el5, anchorRef, side, align, isSubmenu, dropFrom } = openMenus[i];
-        layoutMenuEl(el5, anchorRef, side, align, isSubmenu, dropFrom);
+        const { el: el9, anchorRef, side, align, isSubmenu, dropFrom } = openMenus[i];
+        layoutMenuEl(el9, anchorRef, side, align, isSubmenu, dropFrom);
       }
     }
     function rovingTabIndexForPanel(menuEl) {
@@ -7163,7 +7212,7 @@
     }
     function focusableMenuItems(menuEl) {
       return Array.from(menuEl.querySelectorAll(":scope > .menu-item")).filter(
-        (el5) => !el5.disabled && !el5.hasAttribute("data-menu-skip-focus")
+        (el9) => !el9.disabled && !el9.hasAttribute("data-menu-skip-focus")
       );
     }
     function focusMenuItem(menuEl, index) {
@@ -7709,8 +7758,11 @@
       const ctrl = menuControllerForAnchor(anchor instanceof Element ? anchor : null);
       if (ctrl) ctrl.open(opts);
     },
+    /** At a point (a right-click); `opts.target`, the element clicked, puts it in an open dialog's layer. */
     openContext(opts) {
-      if (defaultMenu) defaultMenu.openContext(opts);
+      const target = opts && opts.target;
+      const ctrl = menuControllerForAnchor(target instanceof Element ? target : null);
+      if (ctrl) ctrl.openContext(opts);
     },
     /** The open menu anchored at `anchor`, rebuilt from `items` in place: false when it is not open. */
     update(anchor, items) {
@@ -8025,9 +8077,9 @@
   }
   function findSurfaceSearchInput(root) {
     if (!root || typeof root.querySelector !== "function") return null;
-    const el5 = root.querySelector(SURFACE_SEARCH_SELECTOR);
-    if (!el5 || el5.disabled) return null;
-    return el5;
+    const el9 = root.querySelector(SURFACE_SEARCH_SELECTOR);
+    if (!el9 || el9.disabled) return null;
+    return el9;
   }
   function capturingSearchInput() {
     if (typeof document === "undefined") return null;
@@ -8437,16 +8489,16 @@
   }
   function open3(opts) {
     opts = opts || {};
-    const { el: el5, buildRowActions: buildRowActions2, CARD_CLASS: CARD_CLASS2 } = PromptDialog;
+    const { el: el9, buildRowActions: buildRowActions2, CARD_CLASS: CARD_CLASS2 } = PromptDialog;
     const normalize2 = typeof opts.normalize === "function" ? opts.normalize : defaultNormalize;
     const validate = typeof opts.validate === "function" ? opts.validate : defaultValidate;
     const initialValue = opts.value != null ? String(opts.value) : "";
     const sel = selectionForValue(initialValue, opts.selection);
     let settled = false;
     return new Promise((resolve2) => {
-      const wrap = el5("div", "jar-name-prompt");
-      const leadEl = opts.message ? el5("p", "jar-name-prompt__message", opts.message) : null;
-      const input = el5("input", "jar-name-prompt__input");
+      const wrap = el9("div", "jar-name-prompt");
+      const leadEl = opts.message ? el9("p", "jar-name-prompt__message", opts.message) : null;
+      const input = el9("input", "jar-name-prompt__input");
       input.type = "text";
       input.value = initialValue;
       input.autofocus = true;
@@ -8455,11 +8507,11 @@
       if (opts.mono) input.classList.add("is-mono");
       if (opts.placeholder) input.placeholder = opts.placeholder;
       wrap.appendChild(input);
-      const errorEl = el5("p", "jar-name-prompt__error");
+      const errorEl = el9("p", "jar-name-prompt__error");
       errorEl.hidden = true;
       wrap.appendChild(errorEl);
       if (opts.hint) {
-        const hint = el5("p", "jar-name-prompt__hint");
+        const hint = el9("p", "jar-name-prompt__hint");
         hint.textContent = opts.hint;
         wrap.appendChild(hint);
       }
@@ -8560,15 +8612,15 @@
     return slash === -1 ? path : path.slice(slash + 1);
   }
   function buildConflictBody(conflict, total, index) {
-    const { el: el5, markMono: markMono2 } = PromptDialog;
-    const wrap = el5("div", "jar-conflict-dialog__panel");
+    const { el: el9, markMono: markMono2 } = PromptDialog;
+    const wrap = el9("div", "jar-conflict-dialog__panel");
     if (total > 1) {
-      wrap.appendChild(el5("p", "jar-prompt-dialog__step", `${index + 1} of ${total}`));
+      wrap.appendChild(el9("p", "jar-prompt-dialog__step", `${index + 1} of ${total}`));
     }
-    const subject = el5("p", "jar-prompt-dialog__subject");
+    const subject = el9("p", "jar-prompt-dialog__subject");
     subject.appendChild(markMono2(conflict.label));
     wrap.appendChild(subject);
-    const message = el5("p", "jar-prompt-dialog__message");
+    const message = el9("p", "jar-prompt-dialog__message");
     message.textContent = conflict.kind === "folder" ? "A folder with this name is already in the project." : "A file with this name is already in the project.";
     wrap.appendChild(message);
     return wrap;
@@ -8598,12 +8650,12 @@
   function resolveConflicts(conflicts, options) {
     options = options || {};
     if (!conflicts || !conflicts.length) return Promise.resolve([]);
-    const { el: el5, WRAP_CLASS: WRAP_CLASS2, CARD_CLASS: CARD_CLASS2 } = PromptDialog;
+    const { el: el9, WRAP_CLASS: WRAP_CLASS2, CARD_CLASS: CARD_CLASS2 } = PromptDialog;
     return new Promise((resolve2) => {
       let index = 0;
       const resolutions = [];
       let settled = false;
-      const shell = el5("div", "jar-prompt-dialog");
+      const shell = el9("div", "jar-prompt-dialog");
       const dialogEl = createDialog({
         ariaLabel: "Name conflict",
         content: shell,
@@ -8959,21 +9011,21 @@
     if (!entry || entry.leaving || entry.dismissed) return;
     entry.leaving = true;
     clearTimers2(entry);
-    const el5 = entry.el;
-    el5.classList.remove("is-visible");
-    el5.classList.add("is-leaving");
+    const el9 = entry.el;
+    el9.classList.remove("is-visible");
+    el9.classList.add("is-leaving");
     let done = false;
     const finish = () => {
       if (done) return;
       done = true;
-      el5.removeEventListener("transitionend", onEnd);
+      el9.removeEventListener("transitionend", onEnd);
       finishDismiss(id, entry);
     };
     const onEnd = (e) => {
-      if (e.target !== el5) return;
+      if (e.target !== el9) return;
       finish();
     };
-    el5.addEventListener("transitionend", onEnd);
+    el9.addEventListener("transitionend", onEnd);
     setTimeout(finish, LEAVE_MS2 + 40);
   }
   function wireUntil(id, entry, untilFn) {
@@ -8992,7 +9044,7 @@
       }
     }, UNTIL_POLL_MS);
   }
-  function show2(message, opts) {
+  function show3(message, opts) {
     if (!stackEl) init();
     const parsed = parseOpts(message, opts);
     if (!parsed.message) return null;
@@ -9000,14 +9052,14 @@
       pushNotification(parsed.message, parsed);
     }
     const id = nextId();
-    const el5 = document.createElement("div");
-    el5.className = "toast " + kindClass(parsed.kind);
-    el5.setAttribute("role", parsed.kind === "error" ? "alert" : "status");
-    el5.dataset.toastId = id;
+    const el9 = document.createElement("div");
+    el9.className = "toast " + kindClass(parsed.kind);
+    el9.setAttribute("role", parsed.kind === "error" ? "alert" : "status");
+    el9.dataset.toastId = id;
     const body = document.createElement("div");
     body.className = "toast-body";
     body.textContent = parsed.message;
-    el5.appendChild(body);
+    el9.appendChild(body);
     if (parsed.closable) {
       const closeBtn2 = document.createElement("button");
       closeBtn2.type = "button";
@@ -9018,11 +9070,11 @@
         e.stopPropagation();
         animateOut(id, entry);
       });
-      el5.appendChild(closeBtn2);
+      el9.appendChild(closeBtn2);
     }
     const entry = {
       id,
-      el: el5,
+      el: el9,
       dismissed: false,
       leaving: false,
       onDismiss: parsed.onDismiss,
@@ -9032,9 +9084,9 @@
     };
     live.set(id, entry);
     showToastLayer();
-    stackEl.appendChild(el5);
+    stackEl.appendChild(el9);
     requestAnimationFrame(() => {
-      requestAnimationFrame(() => el5.classList.add("is-visible"));
+      requestAnimationFrame(() => el9.classList.add("is-visible"));
     });
     if (parsed.until) {
       wireUntil(id, entry, parsed.until);
@@ -9046,7 +9098,7 @@
   function typed(kind, message, opts) {
     const o = opts && typeof opts === "object" ? Object.assign({}, opts) : {};
     o.kind = kind;
-    return show2(message, o);
+    return show3(message, o);
   }
   function dismiss2(id) {
     const entry = live.get(id);
@@ -9081,7 +9133,7 @@
   global5.Toasts = {
     init,
     dispose,
-    show: show2,
+    show: show3,
     error: (message, opts) => typed("error", message, opts),
     warn: (message, opts) => typed("warn", message, opts),
     success: (message, opts) => typed("success", message, opts),
@@ -9206,6 +9258,7 @@
     const cap = Number.isFinite(o.cap) && o.cap > 0 ? o.cap : DEFAULT_CAP;
     const adapter = o.adapter || createMemoryAdapter();
     const listeners = /* @__PURE__ */ new Set();
+    const remoteSinks = /* @__PURE__ */ new Set();
     let items = [];
     try {
       items = (adapter.load() || []).map(migrateRecord).filter(Boolean);
@@ -9277,19 +9330,33 @@
       notify();
       return rec;
     }
+    function tellRemote(read2, gone) {
+      const r = read2.filter((x) => x && x.origin === "remote" && x.remoteId).map((x) => x.remoteId);
+      const d = gone.filter((x) => x && x.origin === "remote" && x.remoteId).map((x) => x.remoteId);
+      if (!r.length && !d.length) return;
+      for (const fn of remoteSinks) {
+        try {
+          fn({ read: r, dismiss: d });
+        } catch (_) {
+        }
+      }
+    }
     function dismiss4(id) {
       const idx = items.findIndex((r) => r.id === id);
       if (idx < 0) return false;
-      items.splice(idx, 1);
+      const [gone] = items.splice(idx, 1);
       persist();
       notify();
+      tellRemote([], [gone]);
       return true;
     }
     function clear2() {
       if (items.length === 0) return;
+      const gone = items;
       items = [];
       persist();
       notify();
+      tellRemote([], gone);
     }
     function markRead(id) {
       const rec = get2(id);
@@ -9297,22 +9364,67 @@
       rec.readAt = Date.now();
       persist();
       notify();
+      tellRemote([rec], []);
       return true;
     }
     function markAllRead() {
       const now = Date.now();
-      let changed = false;
+      const read2 = [];
       for (const r of items) {
         if (!r.readAt) {
           r.readAt = now;
-          changed = true;
+          read2.push(r);
         }
       }
-      if (changed) {
+      if (read2.length) {
         persist();
         notify();
+        tellRemote(read2, []);
       }
-      return changed;
+      return read2.length > 0;
+    }
+    function applyRemote(inputs) {
+      const fresh = (inputs || []).map(normalizeRecord2).filter((r) => r && r.origin === "remote" && r.remoteId);
+      const byRemote = new Map(fresh.map((r) => [r.remoteId, r]));
+      let changed = false;
+      const kept = [];
+      for (const r of items) {
+        if (r.origin !== "remote") {
+          kept.push(r);
+          continue;
+        }
+        const there = inputs ? byRemote.get(r.remoteId) : null;
+        if (!there) {
+          changed = true;
+          continue;
+        }
+        byRemote.delete(r.remoteId);
+        if (there.readAt && !r.readAt) {
+          r.readAt = there.readAt;
+          changed = true;
+        }
+        if (there.title !== r.title || there.body !== r.body) {
+          r.title = there.title;
+          r.body = there.body;
+          changed = true;
+        }
+        kept.push(r);
+      }
+      for (const r of byRemote.values()) {
+        kept.push(r);
+        changed = true;
+      }
+      if (!changed) return false;
+      items = prune(kept, cap);
+      persist();
+      notify();
+      return true;
+    }
+    function onRemote(fn) {
+      if (typeof fn !== "function") return () => {
+      };
+      remoteSinks.add(fn);
+      return () => remoteSinks.delete(fn);
     }
     function subscribe(fn) {
       if (typeof fn !== "function") return () => {
@@ -9330,6 +9442,8 @@
       clear: clear2,
       markRead,
       markAllRead,
+      applyRemote,
+      onRemote,
       count,
       unreadCount,
       subscribe,
@@ -9444,6 +9558,8 @@
       unread: !rec.readAt,
       remote: rec.origin === "remote",
       teaching: rec.category === "teaching",
+      // The word under a card that says what it is about: a verdict says publishing, never "remote".
+      tag: rec.category === "teaching" ? "teaching" : rec.origin === "remote" ? rec.source === "verifier" ? "publishing" : "cloud" : null,
       stamp: formatStamp(rec.createdAt, now),
       stampFull: formatStampFull(rec.createdAt),
       target: linkTarget(rec)
@@ -9493,11 +9609,11 @@
   function svgMarkup(paths, cls) {
     return "<svg" + (cls ? ' class="' + cls + '"' : "") + ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + "</svg>";
   }
-  function bindTooltip(el5, text) {
-    if (!el5 || !text) return;
-    el5.setAttribute("data-tooltip", text);
+  function bindTooltip(el9, text) {
+    if (!el9 || !text) return;
+    el9.setAttribute("data-tooltip", text);
     try {
-      if (typeof Tooltips !== "undefined" && typeof Tooltips.bind === "function") Tooltips.bind(el5);
+      if (typeof Tooltips !== "undefined" && typeof Tooltips.bind === "function") Tooltips.bind(el9);
     } catch (_) {
     }
   }
@@ -9526,10 +9642,10 @@
     btn.innerHTML = '<svg class="notif-item-chevron" viewBox="0 0 8 10" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.15 1.2 6.35 5 1.15 8.8"/></svg><span>Diagnostic</span>';
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
-      const show3 = pre.hidden;
-      pre.hidden = !show3;
-      btn.setAttribute("aria-expanded", show3 ? "true" : "false");
-      btn.classList.toggle("is-open", show3);
+      const show5 = pre.hidden;
+      pre.hidden = !show5;
+      btn.setAttribute("aria-expanded", show5 ? "true" : "false");
+      btn.classList.toggle("is-open", show5);
       if (fade) fade.update();
     });
     return btn;
@@ -9550,10 +9666,10 @@
       });
       foot.appendChild(jump);
     }
-    if (view.teaching || view.remote) {
+    if (view.tag) {
       const tag = document.createElement("span");
       tag.className = "notif-item-tag";
-      tag.textContent = view.teaching ? "teaching" : "remote";
+      tag.textContent = view.tag;
       foot.appendChild(tag);
     }
     const stamp = document.createElement("span");
@@ -9837,6 +9953,141 @@
   };
   global6.BelJarNotifications = global6.Notifications;
 
+  // js/ui/remote-notices.mjs
+  var g10 = typeof window !== "undefined" ? window : globalThis;
+  var PULL_GAP_MS = 5e3;
+  function versionWords(n) {
+    return n ? "Version " + n : "The version sent";
+  }
+  function noticeRecord(n, nameOf = () => null) {
+    if (!n || n.kind !== "verdict") return null;
+    const name = n.title || nameOf(n.project) || "A project";
+    const listed = !!n.title && (n.level === "checked" || n.level === "types");
+    const where = listed ? " It\u2019s in the Library." : "";
+    let title;
+    let body;
+    let kind;
+    if (n.level === "checked") {
+      title = name + " is Checked";
+      body = versionWords(n.version) + ": Beluga checked types, coverage and termination." + where;
+      kind = "success";
+    } else if (n.level === "types") {
+      title = name + " is Types only";
+      body = versionWords(n.version) + ": " + (n.reason || "something it proves was not checked.") + where;
+      kind = "info";
+    } else {
+      title = "Beluga refused " + name;
+      body = versionWords(n.version) + ": " + (n.reason || "Beluga refused it.");
+      kind = "error";
+    }
+    return {
+      id: "remote-" + n.id,
+      origin: "remote",
+      remoteId: n.id,
+      category: "remote",
+      source: "verifier",
+      kind,
+      title,
+      body,
+      createdAt: n.at,
+      readAt: n.readAt || null
+    };
+  }
+  function startRemoteNotices(opts = {}) {
+    const P = opts.persist || g10.Persist;
+    const store3 = opts.store || g10.Notifications && g10.Notifications.store;
+    const signedIn = opts.signedIn || (() => !!(g10.Account && typeof g10.Account.user === "function" && g10.Account.user()));
+    const now = opts.now || (() => Date.now());
+    if (!P || !store3 || typeof P.notices !== "function") return { pull: () => Promise.resolve(false), stop() {
+    } };
+    const pending2 = { read: /* @__PURE__ */ new Set(), dismiss: /* @__PURE__ */ new Set() };
+    let last = 0;
+    let running = null;
+    function nameOf(pid) {
+      try {
+        const p = (P.projects ? P.projects() : []).find((x) => x.id === pid);
+        return p ? p.name : null;
+      } catch (_) {
+        return null;
+      }
+    }
+    async function flush() {
+      if (!pending2.read.size && !pending2.dismiss.size) return true;
+      const o = { read: [...pending2.read], dismiss: [...pending2.dismiss] };
+      try {
+        const r = await P.markNotices(o);
+        if (!r) return false;
+        for (const id of o.read) pending2.read.delete(id);
+        for (const id of o.dismiss) pending2.dismiss.delete(id);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+    const off = store3.onRemote(({ read: read2, dismiss: dismiss4 }) => {
+      for (const id of read2) pending2.read.add(id);
+      for (const id of dismiss4) {
+        pending2.dismiss.add(id);
+        pending2.read.delete(id);
+      }
+      flush();
+    });
+    async function pullNow() {
+      if (!signedIn()) {
+        store3.applyRemote(null);
+        return false;
+      }
+      await flush();
+      let list3;
+      try {
+        list3 = await P.notices();
+      } catch (_) {
+        return false;
+      }
+      if (!Array.isArray(list3)) return false;
+      const recs = list3.filter((n) => !pending2.dismiss.has(n.id)).map((n) => noticeRecord(n, nameOf)).filter(Boolean).map((r) => pending2.read.has(r.remoteId) && !r.readAt ? Object.assign(r, { readAt: now() }) : r);
+      store3.applyRemote(recs);
+      stopFollowingSync();
+      return true;
+    }
+    function pull(force) {
+      if (running) return running;
+      if (!force && now() - last < PULL_GAP_MS) return Promise.resolve(false);
+      last = now();
+      running = pullNow().finally(() => {
+        running = null;
+      });
+      return running;
+    }
+    const onVisible = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") pull(false);
+    };
+    const onAccount = () => pull(true);
+    const listen = typeof g10.addEventListener === "function";
+    if (listen) {
+      g10.addEventListener("beljar:account", onAccount);
+      g10.addEventListener("focus", onVisible);
+    }
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible);
+    let offSync = typeof P.onSyncSummary === "function" ? P.onSyncSummary(() => pull(false)) : null;
+    function stopFollowingSync() {
+      if (typeof offSync === "function") offSync();
+      offSync = null;
+    }
+    return {
+      pull,
+      stop() {
+        off();
+        stopFollowingSync();
+        if (listen) {
+          g10.removeEventListener("beljar:account", onAccount);
+          g10.removeEventListener("focus", onVisible);
+        }
+        if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisible);
+      }
+    };
+  }
+
   // js/frame/frame.mjs
   var global7 = globalThis;
   var teardown2 = [];
@@ -9877,6 +10128,8 @@
     if (global7.Toasts && typeof global7.Toasts.init === "function") global7.Toasts.init();
     if (global7.Notifications && typeof global7.Notifications.init === "function") {
       global7.Notifications.init();
+      const remote = startRemoteNotices();
+      teardown2.push(() => remote.stop());
     }
     track2(document.getElementById("btn-theme"), "click", toggleTheme);
     track2(document.getElementById("btn-settings"), "click", onSettings);
@@ -10120,7 +10373,7 @@
   }
 
   // js/account/account.mjs
-  var g10 = typeof window !== "undefined" ? window : globalThis;
+  var g11 = typeof window !== "undefined" ? window : globalThis;
   var user = null;
   var available = false;
   var unreachable2 = null;
@@ -10252,7 +10505,7 @@
     return "The server did not answer.";
   }
   function toast(kind, message) {
-    const T = g10.Toasts;
+    const T = g11.Toasts;
     if (T && typeof T[kind] === "function") T[kind](message);
   }
   function syncTransport2() {
@@ -10262,7 +10515,7 @@
   }
   function saveNow() {
     try {
-      if (g10.Commands && typeof g10.Commands.run === "function") g10.Commands.run("file.save");
+      if (g11.Commands && typeof g11.Commands.run === "function") g11.Commands.run("file.save");
     } catch (_) {
     }
   }
@@ -10282,7 +10535,7 @@
     return img;
   }
   function onEditor() {
-    return Routes.pageOf(g10.location) === "edit";
+    return Routes.pageOf(g11.location) === "edit";
   }
   var state = () => accountState({ asked, available, unreachable: unreachable2, user });
   var BUTTON_WORDS = {
@@ -10316,19 +10569,19 @@
       btn._avatarReveal = null;
       btn.replaceChildren(...placeholder ? [placeholder.cloneNode(true)] : []);
     }
-    if (g10.Menu && g10.Menu.update && g10.Menu.rootAnchor && g10.Menu.rootAnchor() === btn) g10.Menu.update(btn, menuItems());
+    if (g11.Menu && g11.Menu.update && g11.Menu.rootAnchor && g11.Menu.rootAnchor() === btn) g11.Menu.update(btn, menuItems());
   }
   function menuItems() {
     const acts = {
       "try-again": () => connect(),
       "sign-in": signIn,
-      settings: () => g10.SettingsUI.open("account"),
+      settings: () => g11.SettingsUI.open("account"),
       "sign-out": signOut
     };
     return accountMenu(state(), {
       user,
       reasonWords: unreachable2 ? unreachableWords(unreachable2) : null,
-      settings: !!g10.SettingsUI
+      settings: !!g11.SettingsUI
     }).map((item) => {
       if (item.media === "avatar") return Object.assign({}, item, { media: avatarNode("account-avatar account-avatar--menu") });
       if (item.act) return { label: item.label, onSelect: acts[item.act] };
@@ -10344,18 +10597,18 @@
     Routes.go(Routes.signInUrl());
   }
   function adopt(projects) {
-    const P = g10.Persist;
+    const P = g11.Persist;
     let n = 0;
     const sizeOf = (pid) => P.projectStats(pid).size;
     for (const pid of adoptable(projects || P.projects(), sizeOf)) if (P.claimProject(pid)) n += 1;
     if (n) {
-      g10.dispatchEvent(new CustomEvent("beljar:project-tree-changed", { detail: { kind: "external" } }));
+      g11.dispatchEvent(new CustomEvent("beljar:project-tree-changed", { detail: { kind: "external" } }));
       P.syncNow();
     }
     return n;
   }
   function adoptOnWrite() {
-    const P = g10.Persist;
+    const P = g11.Persist;
     const owned = /* @__PURE__ */ new Set();
     P.onFileChange(({ pid }) => {
       if (!user || !pid || owned.has(pid)) return;
@@ -10370,12 +10623,12 @@
   }
   async function signOut() {
     if (!user) return;
-    const P = g10.Persist;
+    const P = g11.Persist;
     saveNow();
-    const keep = !!(g10.Settings && g10.Settings.get("signOutKeep") === "keep");
+    const keep = !!(g11.Settings && g11.Settings.get("signOutKeep") === "keep");
     const check = await P.confirmSynced(keep ? 5e3 : void 0);
     if (!keep && !check.ok) {
-      const choice = await g10.PromptDialog.open({
+      const choice = await g11.PromptDialog.open({
         ariaLabel: "Sign out",
         message: "Not everything is in the cloud yet",
         note: check.reason === "offline" ? "You\u2019re offline. Signing out removes your projects from this browser, with what hasn\u2019t synced." : "Signing out removes your projects from this browser, with what hasn\u2019t synced.",
@@ -10411,10 +10664,10 @@
     return following;
   }
   async function followEnded(uid, reason) {
-    const P = g10.Persist;
+    const P = g11.Persist;
     user = null;
     await P.stopSync();
-    const step = endedStep(reason, g10.Settings && g10.Settings.get("signOutKeep"));
+    const step = endedStep(reason, g11.Settings && g11.Settings.get("signOutKeep"));
     if (step === "leave") {
       const stay = await P.unsyncedProjects(uid).catch(() => null);
       if (stay) {
@@ -10433,7 +10686,7 @@
     toast("info", endedWords(reason, false));
   }
   function noteEndedSession() {
-    const note = g10.Persist.takeSignedOutNote();
+    const note = g11.Persist.takeSignedOutNote();
     if (note) toast("info", endedWords(note === "elsewhere" ? "elsewhere" : null, true));
   }
   var rechecking = false;
@@ -10442,7 +10695,7 @@
     rechecking = true;
     try {
       const answer = await askServer();
-      const uid = g10.Persist.getAccount();
+      const uid = g11.Persist.getAccount();
       if (user && uid && answer && "user" in answer && !answer.user) await followEndedSession(uid, answer.ended);
     } finally {
       rechecking = false;
@@ -10477,7 +10730,7 @@
     }
   }
   async function offerHandOvers() {
-    const P = g10.Persist;
+    const P = g11.Persist;
     if (!P || typeof P.projectPeople !== "function") return true;
     const mine = (typeof P.projects === "function" ? P.projects() : []).filter((p) => !p.sharedBy);
     for (const p of mine) {
@@ -10489,7 +10742,7 @@
       }
       const others = people && people.members ? people.members.map((m) => m.handle) : [];
       if (!others.length) continue;
-      const choice = await g10.PromptDialog.open({
+      const choice = await g11.PromptDialog.open({
         ariaLabel: "Give the project away",
         subject: p.name,
         message: others.length === 1 ? "Give this project to @" + others[0] + "?" : "Give this project to one of the people on it?",
@@ -10518,8 +10771,8 @@
   async function deleteAccount() {
     if (!user) return;
     const who = user;
-    const P = g10.Persist;
-    const yes = await g10.ConfirmDialog.confirm({
+    const P = g11.Persist;
+    const yes = await g11.ConfirmDialog.confirm({
       ariaLabel: "Delete account",
       subject: "@" + who.handle,
       message: "Delete your account?",
@@ -10528,7 +10781,7 @@
     });
     if (!yes || user !== who) return;
     saveNow();
-    const nav = g10.navigator;
+    const nav = g11.navigator;
     if (nav && nav.onLine === false) {
       toast("error", "You\u2019re offline. Deleting your account needs BelJar\u2019s server.");
       return;
@@ -10568,7 +10821,7 @@
     return mine.reduce((a, b) => b.createdAt >= a.createdAt ? b : a).id;
   }
   function resumeAfterSignIn() {
-    const P = g10.Persist;
+    const P = g11.Persist;
     if (!onEditor()) {
       if (user && P.resumeFor(user.id)) P.clearResume();
       return;
@@ -10585,7 +10838,7 @@
       const r = P.resumeFor(user.id);
       if (!r) return settle2();
       const active = P.getActiveProjectId();
-      const ed = g10.CurrentEditor;
+      const ed = g11.CurrentEditor;
       const typing = !!ed && typeof ed.getValue === "function" && ed.getValue() !== "";
       if (!P.isBlankProject(active) || typing) {
         P.clearResume();
@@ -10601,14 +10854,14 @@
       }
       P.clearResume();
       settle2();
-      if (g10.App && typeof g10.App.resumeProject === "function") g10.App.resumeProject(target, active);
+      if (g11.App && typeof g11.App.resumeProject === "function") g11.App.resumeProject(target, active);
       return void 0;
     };
     off = P.onSyncSummary(attempt);
     attempt(P.syncSummary());
   }
   function noteFailedSignIn() {
-    const search = g10.location && g10.location.search;
+    const search = g11.location && g11.location.search;
     if (!search) return;
     const params = new URLSearchParams(search);
     if (params.get("signin") !== "failed") return;
@@ -10619,7 +10872,7 @@
       toast("info", "Sign-in was cancelled.");
     } else {
       toast("error", "Couldn\u2019t sign in with GitHub. The notifications say why.");
-      const N = g10.Notifications;
+      const N = g11.Notifications;
       if (N && typeof N.emit === "function") {
         N.emit({
           kind: "error",
@@ -10635,10 +10888,10 @@
     params.delete("why");
     params.delete("detail");
     const rest = params.toString();
-    g10.history.replaceState(null, "", g10.location.pathname + (rest ? "?" + rest : "") + g10.location.hash);
+    g11.history.replaceState(null, "", g11.location.pathname + (rest ? "?" + rest : "") + g11.location.hash);
   }
   function noteUnreachable(error) {
-    const N = g10.Notifications;
+    const N = g11.Notifications;
     if (!N || typeof N.emit !== "function") return;
     N.emit({
       kind: "warn",
@@ -10651,7 +10904,7 @@
     });
   }
   async function follow() {
-    const P = g10.Persist;
+    const P = g11.Persist;
     if (onEditor() && P.ownerLeft()) {
       Routes.go(Routes.homeUrl(), { replace: true });
       return;
@@ -10662,18 +10915,18 @@
   async function boot() {
     noteFailedSignIn();
     noteEndedSession();
-    g10.Persist.onAccountElsewhere(() => {
+    g11.Persist.onAccountElsewhere(() => {
       follow();
     });
     await connect();
   }
   function noteNoServer() {
-    const host = g10.location && g10.location.hostname;
+    const host = g11.location && g11.location.hostname;
     if (host !== "127.0.0.1" && host !== "localhost") return;
     console.info("BelJar: no server here (a static server has no /api), so sign-in and sync are off. For them locally: npm run dev, then http://127.0.0.1:8787");
   }
   function announce() {
-    g10.dispatchEvent(new CustomEvent("beljar:account", { detail: { user: user ? Object.assign({}, user) : null } }));
+    g11.dispatchEvent(new CustomEvent("beljar:account", { detail: { user: user ? Object.assign({}, user) : null } }));
   }
   async function connect() {
     if (asked) {
@@ -10681,7 +10934,7 @@
       render();
     }
     const answer = await askServer();
-    const where = reach(answer, !!g10.BELJAR_DEPLOYED);
+    const where = reach(answer, !!g11.BELJAR_DEPLOYED);
     asked = true;
     if (where === "none") {
       noteNoServer();
@@ -10701,7 +10954,7 @@
     unreachable2 = null;
     const me = answer.user;
     user = me;
-    const P = g10.Persist;
+    const P = g11.Persist;
     const step = accountStep(me, P.getAccount());
     if (step === "ended") {
       await followEndedSession(P.getAccount(), answer.ended);
@@ -10710,7 +10963,7 @@
     if (step === "first" || step === "switched") {
       P.setAccount(me.id);
       if (step === "switched") {
-        g10.location.reload();
+        g11.location.reload();
         return;
       }
     }
@@ -10737,22 +10990,22 @@
     deleteAccount,
     _boot: boot
   };
-  g10.Account = Account;
+  g11.Account = Account;
   if (typeof document !== "undefined") {
-    const go2 = () => {
-      if (g10.BELJAR_LEAVING) return;
-      const idle = g10.requestIdleCallback;
+    const go3 = () => {
+      if (g11.BELJAR_LEAVING) return;
+      const idle = g11.requestIdleCallback;
       if (typeof idle === "function") idle(() => {
         boot();
       }, { timeout: 2e3 });
       else setTimeout(boot, 0);
     };
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go2, { once: true });
-    else go2();
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go3, { once: true });
+    else go3();
   }
 
   // js/ui/review-differences.mjs
-  var g11 = typeof window !== "undefined" ? window : globalThis;
+  var g12 = typeof window !== "undefined" ? window : globalThis;
   function lineDiff(theirs, mine) {
     const a = splitLines(theirs);
     const b = splitLines(mine);
@@ -10814,15 +11067,15 @@
     return n;
   }
   function sidesOf(c) {
-    const App = g11.App;
+    const App = g12.App;
     const open8 = App && typeof App.openConflictSides === "function" ? App.openConflictSides(c.pid, c.fid) : null;
-    return open8 || g11.Persist.conflictSides(c.pid, c.fid);
+    return open8 || g12.Persist.conflictSides(c.pid, c.fid);
   }
   function resolveDifference(c, choice) {
-    const App = g11.App;
+    const App = g12.App;
     const open8 = App && typeof App.resolveOpenConflict === "function" ? App.resolveOpenConflict(c.pid, c.fid, choice) : null;
     if (open8 !== null && open8 !== void 0) return open8;
-    return g11.Persist.resolveStoredConflict(c.pid, c.fid, choice);
+    return g12.Persist.resolveStoredConflict(c.pid, c.fid, choice);
   }
   function gapWords(count) {
     return count === 1 ? "1 line" : count + " lines";
@@ -10851,7 +11104,7 @@
   }
   var win = null;
   function render2(body) {
-    const P = g11.Persist;
+    const P = g12.Persist;
     const files2 = P.listConflicts();
     body.replaceChildren();
     if (!files2.length) {
@@ -10896,7 +11149,7 @@
       const mineAll = actionButton("Keep all mine", "mine", "primary");
       for (const btn of [theirsAll, mineAll]) {
         btn.addEventListener("click", () => {
-          for (const c of g11.Persist.listConflicts()) resolveDifference(c, btn.dataset.action);
+          for (const c of g12.Persist.listConflicts()) resolveDifference(c, btn.dataset.action);
           render2(body);
         });
         bar.appendChild(btn);
@@ -10913,9 +11166,9 @@
     return Math.max(220, Math.min(540, 124 + files2.length * 52 + rows * 18 + (files2.length > 1 ? 44 : 0)));
   }
   function openReviewDifferences() {
-    const FW = g11.FloatingWindow;
-    if (!FW || !g11.Persist) return false;
-    if (!g11.Persist.listConflicts().length) return false;
+    const FW = g12.FloatingWindow;
+    if (!FW || !g12.Persist) return false;
+    if (!g12.Persist.listConflicts().length) return false;
     if (win) {
       render2(win.body);
       return true;
@@ -10926,7 +11179,7 @@
       className: "floating-window--review",
       content: body,
       width: 560,
-      height: fittingHeight(g11.Persist.listConflicts()),
+      height: fittingHeight(g12.Persist.listConflicts()),
       minWidth: 360,
       minHeight: 220,
       onClose: () => {
@@ -10941,10 +11194,10 @@
     if (win) render2(win.body);
   }
   var ReviewDifferences = { open: openReviewDifferences, refresh: refreshReviewDifferences, resolve: resolveDifference };
-  g11.ReviewDifferences = ReviewDifferences;
+  g12.ReviewDifferences = ReviewDifferences;
 
   // js/ui/review-offline.mjs
-  var g12 = typeof window !== "undefined" ? window : globalThis;
+  var g13 = typeof window !== "undefined" ? window : globalThis;
   var CHANGE_WORDS = { added: "new", edited: "edited", renamed: "renamed", deleted: "deleted" };
   function changeSummary(p) {
     if (p.isNew) return "new here";
@@ -10981,7 +11234,7 @@
   var busy = false;
   var problem = null;
   function projectSection(row) {
-    const P = g12.Persist;
+    const P = g13.Persist;
     const { p, side } = row;
     const section = el3("section", "review__file");
     section.dataset.pid = p.pid;
@@ -11011,7 +11264,7 @@
     return section;
   }
   async function cloudSides(changes) {
-    const P = g12.Persist;
+    const P = g13.Persist;
     const sides = {};
     for (const p of changes) {
       if (p.isNew) {
@@ -11027,7 +11280,7 @@
     return sides;
   }
   async function render3(body) {
-    const P = g12.Persist;
+    const P = g13.Persist;
     const changes = await P.offlineChanges();
     const rows = offlineRows(changes, await cloudSides(changes));
     body.replaceChildren();
@@ -11076,8 +11329,8 @@
     if (win2) await render3(win2.body);
   }
   async function openReviewOffline() {
-    const FW = g12.FloatingWindow;
-    if (!FW || !g12.Persist) return false;
+    const FW = g13.FloatingWindow;
+    if (!FW || !g13.Persist) return false;
     if (win2) {
       await render3(win2.body);
       return true;
@@ -11101,7 +11354,7 @@
     return true;
   }
   var ReviewOffline = { open: openReviewOffline };
-  g12.ReviewOffline = ReviewOffline;
+  g13.ReviewOffline = ReviewOffline;
 
   // js/account/cloud-glyphs.mjs
   var CLOUD = "M6.75 18.25A4 4 0 0 1 6.52 10.26A5.5 5.5 0 0 1 17.41 9.75A4.25 4.25 0 0 1 17.25 18.25Z";
@@ -11158,7 +11411,7 @@
   }
 
   // js/account/sync-ui.mjs
-  var g13 = typeof window !== "undefined" ? window : globalThis;
+  var g14 = typeof window !== "undefined" ? window : globalThis;
   var summary = null;
   var wasOffline = false;
   var marks = null;
@@ -11228,12 +11481,12 @@
     }
     const tip2 = cloudWords(s).tip;
     btn.setAttribute("aria-label", tip2);
-    if (g13.Tooltips && typeof g13.Tooltips.set === "function") g13.Tooltips.set(btn, tip2);
+    if (g14.Tooltips && typeof g14.Tooltips.set === "function") g14.Tooltips.set(btn, tip2);
     else btn.setAttribute("data-tooltip", tip2);
-    if (g13.Menu && g13.Menu.update && g13.Menu.rootAnchor && g13.Menu.rootAnchor() === btn) g13.Menu.update(btn, menuItems2());
+    if (g14.Menu && g14.Menu.update && g14.Menu.rootAnchor && g14.Menu.rootAnchor() === btn) g14.Menu.update(btn, menuItems2());
   }
   function menuItems2() {
-    const s = summary || g13.Persist.syncSummary();
+    const s = summary || g14.Persist.syncSummary();
     const words = cloudWords(s);
     const items = [{ type: "status", title: words.title, detail: words.detail, tone: words.tone }];
     if (s.differs.length) {
@@ -11246,24 +11499,24 @@
     items.push({ type: "separator" }, {
       label: "Sync now",
       disabled: s.state === "offline" || s.state === "syncing",
-      onSelect: () => g13.Persist.confirmSynced()
+      onSelect: () => g14.Persist.confirmSynced()
     });
     return items;
   }
   function markExplorer(s) {
-    if (!g13.Routes || g13.Routes.pageOf(g13.location) !== "edit") return;
+    if (!g14.Routes || g14.Routes.pageOf(g14.location) !== "edit") return;
     if (!marks) {
       marks = document.createElement("style");
       marks.id = "sync-differs-marks";
       document.head.appendChild(marks);
     }
-    const pid = g13.Persist.getActiveProjectId();
+    const pid = g14.Persist.getActiveProjectId();
     const ids = s.differs.filter((d) => d.pid === pid).map((d) => d.fid);
-    const esc = (id) => g13.CSS && typeof g13.CSS.escape === "function" ? g13.CSS.escape(id) : String(id).replace(/"/g, "");
+    const esc = (id) => g14.CSS && typeof g14.CSS.escape === "function" ? g14.CSS.escape(id) : String(id).replace(/"/g, "");
     marks.textContent = ids.length ? ids.map((id) => `.explorer-file-item[data-file-id="${esc(id)}"] .explorer-file-item-name`).join(",\n") + " { color: var(--ide-status-warning); }\n" + ids.map((id) => `.explorer-file-item[data-file-id="${esc(id)}"] .explorer-file-item-name::after`).join(",\n") + ' { content: " \\2260"; opacity: 0.85; }' : "";
   }
   function applyPreference(s) {
-    const S = g13.Settings;
+    const S = g14.Settings;
     if (!S || S.get("syncBothChanged") !== "merge") return false;
     const how = S.get("syncOverlap");
     if (how !== "mine" && how !== "cloud") return false;
@@ -11275,15 +11528,15 @@
     return settled;
   }
   function say(text) {
-    if (g13.StatusStrip && typeof g13.StatusStrip.setMessage === "function") g13.StatusStrip.setMessage(text);
+    if (g14.StatusStrip && typeof g14.StatusStrip.setMessage === "function") g14.StatusStrip.setMessage(text);
   }
   function notices() {
-    return !g13.Settings || g13.Settings.get("syncNotices") !== false;
+    return !g14.Settings || g14.Settings.get("syncNotices") !== false;
   }
   function noteRefusal(s) {
     const reason = s && s.state === "error" ? s.reason : null;
     if (!reason || !/^refused-quota-/.test(reason)) return;
-    const N = g13.Notifications;
+    const N = g14.Notifications;
     if (!N || typeof N.emit !== "function") return;
     N.emit({
       kind: "error",
@@ -11295,7 +11548,7 @@
       body: failureWords(reason)
     });
   }
-  function noteFailing(action, s, N = g13.Notifications) {
+  function noteFailing(action, s, N = g14.Notifications) {
     if (!N || typeof N.emit !== "function") return;
     if (action === "emit") {
       N.emit({
@@ -11312,7 +11565,7 @@
       if (card && typeof N.dismiss === "function") N.dismiss(card.id);
     }
   }
-  var failing = createFailureWatch({ after: typeof g13.BELJAR_SYNC_FAILING_MS === "number" ? g13.BELJAR_SYNC_FAILING_MS : void 0 });
+  var failing = createFailureWatch({ after: typeof g14.BELJAR_SYNC_FAILING_MS === "number" ? g14.BELJAR_SYNC_FAILING_MS : void 0 });
   function update(s) {
     if (applyPreference(s)) return;
     const before = summary;
@@ -11328,35 +11581,35 @@
     renderCloud(s);
     markExplorer(s);
     refreshReviewDifferences();
-    if (g13.StatusStrip && typeof g13.StatusStrip.setEditorState === "function") {
-      g13.StatusStrip.setEditorState({ sync: Object.assign({}, s, { notices: notices() }) });
+    if (g14.StatusStrip && typeof g14.StatusStrip.setEditorState === "function") {
+      g14.StatusStrip.setEditorState({ sync: Object.assign({}, s, { notices: notices() }) });
     }
   }
   var SyncUI = {
     menuItems: menuItems2,
     review: () => openReviewDifferences(),
     reviewOffline: () => openReviewOffline(),
-    summary: () => summary || (g13.Persist ? g13.Persist.syncSummary() : null)
+    summary: () => summary || (g14.Persist ? g14.Persist.syncSummary() : null)
   };
-  g13.SyncUI = SyncUI;
+  g14.SyncUI = SyncUI;
   if (typeof document !== "undefined") {
-    const go2 = () => {
-      const P = g13.Persist;
+    const go3 = () => {
+      const P = g14.Persist;
       if (!P || typeof P.onSyncSummary !== "function") return;
       P.onSyncSummary(update);
       update(P.syncSummary());
-      g13.addEventListener("beljar:account", () => update(P.syncSummary()));
-      if (g13.Settings && typeof g13.Settings.subscribe === "function") {
-        g13.Settings.subscribe((e) => {
+      g14.addEventListener("beljar:account", () => update(P.syncSummary()));
+      if (g14.Settings && typeof g14.Settings.subscribe === "function") {
+        g14.Settings.subscribe((e) => {
           if (e && Array.isArray(e.ids) && e.ids.some((id) => /^sync/.test(id))) update(P.syncSummary());
         });
       }
-      g13.addEventListener("beljar:project-tree-changed", () => {
+      g14.addEventListener("beljar:project-tree-changed", () => {
         if (summary) markExplorer(summary);
       });
     };
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go2, { once: true });
-    else go2();
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go3, { once: true });
+    else go3();
   }
 
   // js/ui/when.mjs
@@ -11393,8 +11646,8 @@
   }
 
   // js/ui/share-window.mjs
-  var g14 = typeof window !== "undefined" ? window : globalThis;
-  var R = () => g14.Routes || null;
+  var g15 = typeof window !== "undefined" ? window : globalThis;
+  var R = () => g15.Routes || null;
   var PROJECT_LINK_WORDS = "Can read the project, including changes you make later. It isn\u2019t listed anywhere.";
   var NO_LINK_WORDS = "Anyone you send a link to can read the project, including changes you make later.";
   var VERSION_LINKS_WORDS = "Each shows the project as it was then.";
@@ -11469,21 +11722,21 @@
     return btn;
   }
   function tip(node, text) {
-    const T = g14.Tooltips;
+    const T = g15.Tooltips;
     if (T && typeof T.set === "function") T.set(node, text);
     else node.setAttribute("aria-label", text);
   }
   function linkAddress(id) {
-    const R2 = g14.Routes;
+    const R2 = g15.Routes;
     return R2 && typeof R2.shareUrl === "function" ? R2.shareUrl(id, true) : "/s/" + id;
   }
   function addressParts(href, id) {
-    const shown = String(href).replace(/^https?:\/\//, "");
-    const cut = id && shown.endsWith(id) ? shown.length - id.length : shown.lastIndexOf("/") + 1;
-    return { host: shown.slice(0, cut), id: shown.slice(cut) };
+    const shown2 = String(href).replace(/^https?:\/\//, "");
+    const cut = id && shown2.endsWith(id) ? shown2.length - id.length : shown2.lastIndexOf("/") + 1;
+    return { host: shown2.slice(0, cut), id: shown2.slice(cut) };
   }
   function selectAll(node) {
-    const sel = typeof g14.getSelection === "function" ? g14.getSelection() : null;
+    const sel = typeof g15.getSelection === "function" ? g15.getSelection() : null;
     if (!sel || typeof document === "undefined") return;
     const range = document.createRange();
     range.selectNodeContents(node);
@@ -11492,7 +11745,7 @@
   }
   async function copyText(text, field2) {
     try {
-      const nav = g14.navigator;
+      const nav = g15.navigator;
       if (nav && nav.clipboard && typeof nav.clipboard.writeText === "function") {
         await nav.clipboard.writeText(text);
         return true;
@@ -11630,8 +11883,8 @@
   }
   var open5 = null;
   async function openShareWindow(pid, name) {
-    const P = g14.Persist;
-    const A = g14.Account;
+    const P = g15.Persist;
+    const A = g15.Account;
     if (!P) return false;
     if (!pid) pid = P.getActiveProjectId();
     if (!name) {
@@ -11790,15 +12043,15 @@
       field2.autocomplete = "off";
       field2.spellcheck = false;
       field2.setAttribute("autocapitalize", "off");
-      const go2 = el("button", "share-invite__go share-window__invite");
-      go2.type = "submit";
-      go2.append(glyph("user-plus"), el("span", "share-label", "Invite"));
-      form.append(field2, go2);
+      const go3 = el("button", "share-invite__go share-window__invite");
+      go3.type = "submit";
+      go3.append(glyph("user-plus"), el("span", "share-label", "Invite"));
+      form.append(field2, go3);
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
         const handle = field2.value.trim();
         if (!handle) return;
-        const res = await change(() => P.invitePerson(pid, handle), go2);
+        const res = await change(() => P.invitePerson(pid, handle), go3);
         const again = body.querySelector(".share-invite__field");
         if (again) {
           if (res && res.ok === false) again.value = handle;
@@ -11859,7 +12112,7 @@
             }
             requestDialogClose(dialogEl);
             const Rt = R();
-            if (Rt && Rt.pageOf(g14.location) === "edit") Rt.go(Rt.homeUrl(), { replace: true });
+            if (Rt && Rt.pageOf(g15.location) === "edit") Rt.go(Rt.homeUrl(), { replace: true });
           });
         }
         list3.appendChild(personRow(m.handle, mine ? "You" : "", action));
@@ -11919,11 +12172,11 @@
     return true;
   }
   function shareAvailable() {
-    const A = g14.Account;
+    const A = g15.Account;
     return !!A && typeof A.available === "function" && A.available();
   }
   async function shareVersion(pid, version2, at, into) {
-    const P = g14.Persist;
+    const P = g15.Persist;
     let res;
     try {
       res = await P.makeShare(pid, version2);
@@ -11947,7 +12200,7 @@
     return res;
   }
   var ShareWindow = { open: openShareWindow, available: shareAvailable, shareVersion };
-  g14.ShareWindow = ShareWindow;
+  g15.ShareWindow = ShareWindow;
 
   // js/ui/info-popover.mjs
   var INFO_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.25"/><path fill="currentColor" d="M8 7.1a.75.75 0 0 1 .75.75v3.3a.75.75 0 1 1-1.5 0v-3.3A.75.75 0 0 1 8 7.1Zm0-2.35a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8Z"/></svg>';
@@ -11985,16 +12238,16 @@
       return pop;
     }
     function positionPop() {
-      const el5 = ensurePop();
-      el5.hidden = false;
-      el5.classList.remove("is-visible", "tooltip-spout-left", "tooltip-spout-right");
-      el5.style.visibility = "hidden";
-      el5.style.left = "0";
-      el5.style.top = "0";
+      const el9 = ensurePop();
+      el9.hidden = false;
+      el9.classList.remove("is-visible", "tooltip-spout-left", "tooltip-spout-right");
+      el9.style.visibility = "hidden";
+      el9.style.left = "0";
+      el9.style.top = "0";
       const br = btn.getBoundingClientRect();
       const gap = 6;
-      const pw = el5.offsetWidth;
-      const ph = el5.offsetHeight;
+      const pw = el9.offsetWidth;
+      const ph = el9.offsetHeight;
       let left = br.right + gap;
       let top = br.top + (br.height - ph) / 2;
       let flipped = false;
@@ -12004,16 +12257,16 @@
       }
       if (top + ph > window.innerHeight - 12) top = window.innerHeight - 12 - ph;
       if (top < 12) top = 12;
-      el5.style.position = "fixed";
-      el5.style.left = left + "px";
-      el5.style.top = top + "px";
-      el5.classList.add(flipped ? "tooltip-spout-right" : "tooltip-spout-left");
+      el9.style.position = "fixed";
+      el9.style.left = left + "px";
+      el9.style.top = top + "px";
+      el9.classList.add(flipped ? "tooltip-spout-right" : "tooltip-spout-left");
       const anchorY = Math.max(10, Math.min(ph - 10, br.top + br.height / 2 - top));
-      el5.style.setProperty("--tooltip-arrow-y", anchorY + "px");
-      el5.style.visibility = "";
-      requestAnimationFrame(() => el5.classList.add("is-visible"));
+      el9.style.setProperty("--tooltip-arrow-y", anchorY + "px");
+      el9.style.visibility = "";
+      requestAnimationFrame(() => el9.classList.add("is-visible"));
     }
-    function show3() {
+    function show5() {
       clearTimeout(hideTimer);
       positionPop();
     }
@@ -12025,9 +12278,9 @@
         pop.hidden = true;
       }, 120);
     }
-    btn.addEventListener("mouseenter", show3);
+    btn.addEventListener("mouseenter", show5);
     btn.addEventListener("mouseleave", scheduleHide);
-    btn.addEventListener("focusin", show3);
+    btn.addEventListener("focusin", show5);
     btn.addEventListener("focusout", scheduleHide);
   }
   function infoButton(spec, extraClass) {
@@ -12040,7 +12293,7 @@
   }
 
   // js/ui/publish-window.mjs
-  var g15 = typeof window !== "undefined" ? window : globalThis;
+  var g16 = typeof window !== "undefined" ? window : globalThis;
   var WAITING_WORDS = "Waiting for the verifier. Only the people on this project can see it until then.";
   var CHECKING_WORDS = "Beluga is checking it now. Only the people on this project can see it until then.";
   var SIGNED_OUT_WORDS2 = "Sign in to publish this project.";
@@ -12048,22 +12301,22 @@
   var PUBLISH_HELP = {
     aria: "About publishing",
     paragraphs: [
-      "A published project is listed in Explore. Anyone can find it there, read it and open a copy in BelJar. The listing shows the title, summary and tags you write here, and names you and the people on the project by GitHub handle. It shows the project as it was when you published it, and later edits appear only when you publish again. Unpublish takes it out of Explore straight away."
+      "A published project is listed in the Library. Anyone can find it there, read it and open a copy in BelJar. The listing shows the title, summary and tags you write here, and names you and the people on the project by GitHub handle. It shows the project as it was when you published it, and later edits appear only when you publish again. Unpublish takes it out of the Library straight away."
     ]
   };
   function standing(listing, now = Date.now()) {
     if (!listing) return null;
-    const { shown, latest } = listing;
-    if (shown) {
+    const { shown: shown2, latest } = listing;
+    if (shown2) {
       return {
-        state: shown.level,
-        glyph: shown.level === "checked" ? "badge-check" : "circle-check",
-        label: shown.label,
-        words: "Version " + shown.version + " is in Explore. It was checked " + whenWords(shown.checkedAt, now) + "."
+        state: shown2.level,
+        glyph: shown2.level === "checked" ? "badge-check" : "circle-check",
+        label: shown2.label,
+        words: "Version " + shown2.version + " is in the Library. It was checked " + whenWords(shown2.checkedAt, now) + "."
       };
     }
     if (latest && latest.state === "done") {
-      return { state: "failed", glyph: "alert", label: "Not listed", words: "Version " + latest.version + " failed, so it isn\u2019t in Explore." };
+      return { state: "failed", glyph: "alert", label: "Not listed", words: "Version " + latest.version + " failed, so it isn\u2019t in the Library." };
     }
     return {
       state: "wait",
@@ -12074,9 +12327,9 @@
   }
   function newerWords(listing) {
     if (!listing || !listing.shown || !listing.latest || listing.latest.version <= listing.shown.version) return null;
-    const { shown, latest } = listing;
-    if (latest.state === "done") return "Version " + latest.version + " failed, so version " + shown.version + " still shows.";
-    return "Version " + latest.version + " is waiting for the verifier. Version " + shown.version + " shows until it has a verdict.";
+    const { shown: shown2, latest } = listing;
+    if (latest.state === "done") return "Version " + latest.version + " failed, so version " + shown2.version + " still shows.";
+    return "Version " + latest.version + " is waiting for the verifier. Version " + shown2.version + " shows until it has a verdict.";
   }
   function publishProblem(error) {
     if (error === "bad-title") return "Give it a title of up to " + LISTING.title + " characters.";
@@ -12110,14 +12363,14 @@
   }
   function reasonsList(reasons) {
     const list3 = el("ul", "publish-reasons");
-    const shown = reasons.slice(0, 5);
-    for (const r of shown) {
+    const shown2 = reasons.slice(0, 5);
+    for (const r of shown2) {
       const item = el("li", "publish-reasons__item");
       if (r.file) item.appendChild(el("span", "publish-reasons__where", r.file + (r.line ? ":" + r.line : "")));
       item.appendChild(el("span", "publish-reasons__words", r.words));
       list3.appendChild(item);
     }
-    if (reasons.length > shown.length) list3.appendChild(el("li", "publish-reasons__more", "and " + (reasons.length - shown.length) + " more"));
+    if (reasons.length > shown2.length) list3.appendChild(el("li", "publish-reasons__more", "and " + (reasons.length - shown2.length) + " more"));
     return list3;
   }
   function field(labelText, control, extra, note) {
@@ -12132,8 +12385,8 @@
   }
   var open6 = null;
   async function openPublishWindow(pid, name) {
-    const P = g15.Persist;
-    const A = g15.Account;
+    const P = g16.Persist;
+    const A = g16.Account;
     if (!P) return false;
     if (!pid) pid = P.getActiveProjectId();
     const here = (typeof P.projects === "function" ? P.projects() : []).find((x) => x.id === pid) || null;
@@ -12225,16 +12478,16 @@
         note.append(glyph("file-text"), el("span", "", sends));
         actions.appendChild(note);
       }
-      const go2 = glyphButton(listing ? "Publish again" : "Publish", "publish", "primary", "upload");
-      go2.type = "submit";
-      go2.classList.add("publish-actions__go", "publish-window__publish");
-      actions.appendChild(go2);
+      const go3 = glyphButton(listing ? "Publish again" : "Publish", "publish", "primary", "upload");
+      go3.type = "submit";
+      go3.classList.add("publish-actions__go", "publish-window__publish");
+      actions.appendChild(go3);
       box.appendChild(actions);
       box.addEventListener("submit", async (e) => {
         e.preventDefault();
         if (busy2) return;
         busy2 = true;
-        go2.disabled = true;
+        go3.disabled = true;
         let res;
         try {
           await P.confirmSynced();
@@ -12325,11 +12578,11 @@
     return true;
   }
   function publishAvailable() {
-    const A = g15.Account;
+    const A = g16.Account;
     return !!A && typeof A.available === "function" && A.available();
   }
   var PublishWindow = { open: openPublishWindow, available: publishAvailable };
-  g15.PublishWindow = PublishWindow;
+  g16.PublishWindow = PublishWindow;
 
   // js/editor-src/project-paths.mjs
   function fileBase(name) {
@@ -12525,8 +12778,8 @@
   }
   function defaultActiveCfgForDir(dir) {
     const d = dir != null ? String(dir) : "";
-    const g23 = typeof globalThis !== "undefined" ? globalThis : {};
-    const P = g23.Persist;
+    const g28 = typeof globalThis !== "undefined" ? globalThis : {};
+    const P = g28.Persist;
     if (P && typeof P.getActiveCfgForDir === "function") {
       const path = P.getActiveCfgForDir(d);
       if (path) {
@@ -12551,8 +12804,8 @@
   }
   function defaultActiveCfgsForDir(dir) {
     const d = dir != null ? String(dir) : "";
-    const g23 = typeof globalThis !== "undefined" ? globalThis : {};
-    const P = g23.Persist;
+    const g28 = typeof globalThis !== "undefined" ? globalThis : {};
+    const P = g28.Persist;
     if (P && typeof P.getActiveCfgsForDir === "function") {
       const list3 = P.getActiveCfgsForDir(d);
       if (list3?.length) {
@@ -12748,12 +13001,12 @@
     );
     out = out.replace(
       /([^\s:"]+)\.bel:(\d+)\.(\d+)(?:-(\d+)\.(\d+))?:/g,
-      (whole, _fname, sl, sc, el5, ec) => {
+      (whole, _fname, sl, sc, el9, ec) => {
         const start = mapLine(spans, +sl);
         if (!start) return whole;
         let token = `${start.name}:${start.line}.${sc}`;
-        if (el5 != null) {
-          const end = mapLine(spans, +el5);
+        if (el9 != null) {
+          const end = mapLine(spans, +el9);
           if (!end || end.id !== start.id) return whole;
           token += `-${end.line}.${ec}`;
         }
@@ -13091,12 +13344,12 @@
     });
     out = out.replace(
       /([^\s:"]+)\.bel:(\d+)\.(\d+)(?:-(\d+)\.(\d+))?:/g,
-      (whole, fname, sl, sc, el5, ec, idx, src) => {
+      (whole, fname, sl, sc, el9, ec, idx, src) => {
         const SL = +sl;
         if (SL > offset) {
-          const EL = el5 != null ? +el5 - offset : null;
-          if (el5 != null && EL < 1) return whole;
-          return `${fname}.bel:${SL - offset}.${sc}${el5 != null ? `-${EL}.${ec}` : ""}:`;
+          const EL = el9 != null ? +el9 - offset : null;
+          if (el9 != null && EL < 1) return whole;
+          return `${fname}.bel:${SL - offset}.${sc}${el9 != null ? `-${EL}.${ec}` : ""}:`;
         }
         const hit = preludeFileAt(prelude.spans, SL);
         if (hit) noteIssue(hit, src, idx + whole.length);
@@ -13204,12 +13457,12 @@
     shiftCheckerOutput,
     scanProjectText
   };
-  var g16 = typeof window !== "undefined" ? window : globalThis;
-  g16.ProjectSource = ProjectSource2;
-  g16.BelJarProjectSource = g16.ProjectSource;
+  var g17 = typeof window !== "undefined" ? window : globalThis;
+  g17.ProjectSource = ProjectSource2;
+  g17.BelJarProjectSource = g17.ProjectSource;
 
   // js/workspace/import-project.mjs
-  var g17 = typeof window !== "undefined" ? window : globalThis;
+  var g18 = typeof window !== "undefined" ? window : globalThis;
   function relPathFromPickerFile(file, opts) {
     const rel = file.webkitRelativePath || file.name;
     const parts = rel.split("/");
@@ -13268,7 +13521,7 @@
     };
   }
   function createImportedProject(plan) {
-    const P = g17.Persist;
+    const P = g18.Persist;
     const made = P.createProjectWithFiles(plan.name, plan.entries, {
       projectName: plan.name,
       activeCfgByDir: plan.activeCfgByDir || void 0
@@ -13289,7 +13542,7 @@
     folderAsProject,
     createImportedProject
   };
-  g17.ImportProject = ImportProject;
+  g18.ImportProject = ImportProject;
 
   // js/commands/command-settings.mjs
   var ROWS = [
@@ -14585,10 +14838,10 @@
     const d = doc(given);
     return d && d.activeElement ? d.activeElement : null;
   }
-  function closestFrom(el5, selector) {
-    if (!el5 || typeof el5.closest !== "function") return null;
+  function closestFrom(el9, selector) {
+    if (!el9 || typeof el9.closest !== "function") return null;
     try {
-      return el5.closest(selector);
+      return el9.closest(selector);
     } catch (_) {
       return null;
     }
@@ -15580,7 +15833,7 @@
     { mode: "search", title: "Search project", detail: "Find text across files", prefix: "%", commandId: "edit.search-project" },
     { mode: "line", title: "Go to line", detail: "Jump to line[:column]", prefix: ":" },
     { mode: "problems", title: "Problems", detail: "Errors & warnings", prefix: "!" },
-    { mode: "library", title: "Library", detail: "Browse library samples", prefix: "/" },
+    { mode: "library", title: "Library", detail: "Go to a record in the library", prefix: "/" },
     { mode: "help", title: "Help", detail: "This mode list", prefix: "?" }
   ];
   var MODE_META = {
@@ -15590,7 +15843,7 @@
     search: { label: "Search", placeholder: "Search project text\u2026" },
     line: { label: "Line", placeholder: "Line number, or line:column\u2026" },
     problems: { label: "Problems", placeholder: "Filter errors & warnings\u2026" },
-    library: { label: "Library", placeholder: "Search library samples\u2026" },
+    library: { label: "Library", placeholder: "Go to a record in the library\u2026" },
     help: { label: "Help", placeholder: "Filter modes\u2026" }
   };
   var MODE_PREFIX = {
@@ -15671,16 +15924,16 @@
   function listBeforeTyping(mode, source) {
     const plan = BEFORE_TYPING[mode];
     if (!plan) return null;
-    const shown = /* @__PURE__ */ new Set();
+    const shown2 = /* @__PURE__ */ new Set();
     const out = [];
     for (const part of plan) {
       let items = source(part.from) || [];
-      if (part.unshown) items = items.filter((it) => !shown.has(it));
+      if (part.unshown) items = items.filter((it) => !shown2.has(it));
       if (part.only === "used") items = items.filter((it) => it.usedAt > 0);
       if (part.order === "recent") items = byRecent(items);
       if (part.max) items = items.slice(0, part.max);
       for (const it of items) {
-        shown.add(it);
+        shown2.add(it);
         out.push({ ...it, section: part.label || it.section || part.section || "", _match: null });
       }
     }
@@ -15881,7 +16134,7 @@
     }
     if (parsed.mode === "problems") return "No problems in the project";
     if (parsed.mode === "library") {
-      return parsed.query ? "No matching library samples" : "Type to search the library\u2026";
+      return parsed.query ? "Nothing in the library matches" : "Type to search the library\u2026";
     }
     if (parsed.mode === "help") return "No matching modes";
     return "No matching results";
@@ -15946,9 +16199,9 @@
     });
     setActive(0, { scroll: true });
   }
-  function appendHighlighted(el5, text, positions) {
+  function appendHighlighted(el9, text, positions) {
     if (!positions || !positions.length) {
-      el5.textContent = text;
+      el9.textContent = text;
       return;
     }
     const set = new Set(positions);
@@ -15968,9 +16221,9 @@
       if (runHit) {
         const b = document.createElement("b");
         b.textContent = run3;
-        el5.appendChild(b);
+        el9.appendChild(b);
       } else {
-        el5.appendChild(document.createTextNode(run3));
+        el9.appendChild(document.createTextNode(run3));
       }
       run3 = "";
     }
@@ -16285,37 +16538,37 @@
   if (typeof document !== "undefined") init4();
 
   // js/commands/shared-commands.mjs
-  var g18 = globalThis;
+  var g19 = globalThis;
   function attachSharedCommands(page) {
     const say3 = page && typeof page.say === "function" ? page.say : () => {
     };
     const applied = page && typeof page.applied === "function" ? page.applied : () => {
     };
     const on = (id, run3, when) => Commands.attach(id, when ? { run: run3, when } : { run: run3 });
-    const account = () => g18.Account || null;
-    const sync = () => g18.Persist && typeof g18.Persist.syncSummary === "function" ? g18.Persist.syncSummary() : null;
+    const account = () => g19.Account || null;
+    const sync = () => g19.Persist && typeof g19.Persist.syncSummary === "function" ? g19.Persist.syncSummary() : null;
     on("account.sign-in", () => account().signIn(), () => !!account() && account().available() && !account().user());
     on("account.sign-out", () => account().signOut(), () => !!account() && !!account().user());
-    on("sync.now", () => g18.Persist.confirmSynced(), () => {
+    on("sync.now", () => g19.Persist.confirmSynced(), () => {
       const s = sync();
       return !!s && s.signedIn && s.state !== "offline" && s.state !== "held";
     });
-    on("sync.review", () => g18.SyncUI.review(), () => {
+    on("sync.review", () => g19.SyncUI.review(), () => {
       const s = sync();
       return !!s && s.differs.length > 0;
     });
-    on("sync.review-offline", () => g18.SyncUI.reviewOffline(), () => {
+    on("sync.review-offline", () => g19.SyncUI.reviewOffline(), () => {
       const s = sync();
       return !!s && s.state === "held";
     });
-    on("view.theme", () => g18.Frame.toggleTheme());
+    on("view.theme", () => g19.Frame.toggleTheme());
     on("app.report-issue", () => Routes.reportIssue());
-    on("tools.palette", () => g18.CommandPalette.open());
+    on("tools.palette", () => g19.CommandPalette.open());
     for (const spec of SETTINGS2) {
       const id = settingId(spec.slug);
       if (!Commands.runsHere(id)) continue;
       on(id, () => {
-        const res = applyValue(g18.Settings, spec, void 0);
+        const res = applyValue(g19.Settings, spec, void 0);
         if (res.applied) applied(spec);
         say3(res.message);
         return res.ok;
@@ -16324,15 +16577,15 @@
   }
 
   // js/home/home-commands.mjs
-  var g19 = globalThis;
+  var g20 = globalThis;
   function attachHomeCommands(home) {
-    const palette = g19.CommandPalette;
+    const palette = g20.CommandPalette;
     palette.init();
     attachSharedCommands({ say: home.say });
     const on = (id, run3, when) => Commands.attach(id, when ? { run: run3, when } : { run: run3 });
     on("project.new", () => home.newProject());
     on("file.import-folder", () => home.pickFolder());
-    on("app.reload", () => g19.location.reload());
+    on("app.reload", () => g20.location.reload());
     palette.setProvider("files", () => home.projects().map((p) => ({
       title: p.name,
       detail: p.detail,
@@ -16348,7 +16601,7 @@
   }
 
   // js/home/preload-editor.mjs
-  var g20 = typeof window !== "undefined" ? window : globalThis;
+  var g21 = typeof window !== "undefined" ? window : globalThis;
   function scriptsOf(html) {
     return [...String(html || "").replace(/<!--[\s\S]*?-->/g, "").matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
   }
@@ -16357,10 +16610,10 @@
     return !(c && c.saveData);
   }
   async function preloadEditor(env) {
-    const doc2 = env && env.document || g20.document;
-    const fetchFn = env && env.fetch || g20.fetch;
-    const nav = env && env.navigator || g20.navigator;
-    const base = env && env.base || g20.location && g20.location.href;
+    const doc2 = env && env.document || g21.document;
+    const fetchFn = env && env.fetch || g21.fetch;
+    const nav = env && env.navigator || g21.navigator;
+    const base = env && env.base || g21.location && g21.location.href;
     if (!doc2 || typeof fetchFn !== "function" || !base || !mayPreload(nav)) return [];
     let html;
     let at;
@@ -16394,13 +16647,13 @@
     const run3 = () => {
       preloadEditor();
     };
-    if (typeof g20.requestIdleCallback === "function") g20.requestIdleCallback(run3, { timeout: 3e3 });
+    if (typeof g21.requestIdleCallback === "function") g21.requestIdleCallback(run3, { timeout: 3e3 });
     else setTimeout(run3, 1200);
   }
 
   // js/share/share-fetch.mjs
-  var g21 = typeof window !== "undefined" ? window : globalThis;
-  async function fetchShare(id, doFetch = (...a) => g21.fetch(...a)) {
+  var g22 = typeof window !== "undefined" ? window : globalThis;
+  async function fetchShare(id, doFetch = (...a) => g22.fetch(...a)) {
     if (!id) return { why: "gone" };
     let res;
     try {
@@ -16420,8 +16673,1488 @@
     }
   }
 
+  // js/library/records.mjs
+  var g23 = typeof window !== "undefined" ? window : globalThis;
+  var RECORDS_URL = "/library/records.json";
+  function fileUrl(record, path) {
+    return "/library/data/" + record.folder.split("/").map(encodeURIComponent).join("/") + "/" + String(path).split("/").map(encodeURIComponent).join("/");
+  }
+  function shapeRecords(data) {
+    const records2 = (data && Array.isArray(data.records) ? data.records : []).filter((r) => r && r.id && r.title);
+    const byId2 = new Map(records2.map((r) => [r.id, r]));
+    const fundamentals = (data && data.fundamentals || []).map((id) => byId2.get(id)).filter(Boolean);
+    return { fundamentals, records: records2, byId: byId2 };
+  }
+  var loading = null;
+  var loaded = null;
+  function loadRecords(doFetch = (...a) => g23.fetch(...a)) {
+    if (!loading) {
+      loading = Promise.resolve(doFetch(RECORDS_URL)).then((res) => {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      }).then((data) => {
+        loaded = shapeRecords(data);
+        return loaded;
+      }).catch((err) => {
+        loading = null;
+        throw err;
+      });
+    }
+    return loading;
+  }
+  function loadedRecords() {
+    return loaded;
+  }
+  var texts = /* @__PURE__ */ new Map();
+  function fetchFile(record, path, doFetch = (...a) => g23.fetch(...a)) {
+    if (record.published) {
+      const f = (record.files || []).find((x) => x.path === path);
+      return Promise.resolve(f && typeof f.text === "string" ? f.text : "");
+    }
+    const url = fileUrl(record, path);
+    if (!texts.has(url)) {
+      texts.set(url, Promise.resolve(doFetch(url)).then((res) => {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.text();
+      }).then((t) => t.replace(/\r\n?/g, "\n")).catch((err) => {
+        texts.delete(url);
+        throw err;
+      }));
+    }
+    return texts.get(url);
+  }
+  var LIBRARY_API = "/api/library";
+  function countLines(text) {
+    if (typeof text !== "string" || !text) return 0;
+    const n = text.split("\n").length;
+    return text.endsWith("\n") ? n - 1 : n;
+  }
+  function publishedRecord(e) {
+    if (!e || !e.id || !e.title || !Array.isArray(e.files)) return null;
+    const listed = e.verdict && (e.verdict.level === "checked" || e.verdict.level === "types");
+    const files2 = e.files.map((f) => {
+      const out = { path: f.path, lines: countLines(f.text), items: [] };
+      if (typeof f.text === "string") out.text = f.text.replace(/\r\n?/g, "\n");
+      return out;
+    });
+    const record = {
+      id: e.id,
+      title: e.title,
+      summary: e.summary || "",
+      tags: Array.isArray(e.tags) ? e.tags.slice() : [],
+      authors: [],
+      handles: Array.isArray(e.handles) ? e.handles.filter(Boolean) : [],
+      lines: files2.reduce((n, f) => n + f.lines, 0),
+      files: files2,
+      published: true,
+      at: Number(e.at) || 0,
+      version: e.version
+    };
+    if (listed) record.verdict = { level: e.verdict.level, label: e.verdict.label };
+    if (listed && Array.isArray(e.verdict.reasons)) record.reasons = e.verdict.reasons;
+    if (e.suites && typeof e.suites === "object") record.suites = e.suites;
+    return record;
+  }
+  function withPublished(data, list3) {
+    const pub = (list3 || []).filter((r) => r && !data.byId.has(r.id));
+    if (!pub.length) return data;
+    const records2 = pub.concat(data.records);
+    return { fundamentals: data.fundamentals, records: records2, byId: new Map(records2.map((r) => [r.id, r])) };
+  }
+  var published = null;
+  var publishedLoading = null;
+  function loadPublished(doFetch = (...a) => g23.fetch(...a)) {
+    if (!publishedLoading) {
+      publishedLoading = Promise.resolve().then(() => doFetch(LIBRARY_API, { cache: "no-store", credentials: "omit" })).then((res) => res && res.ok ? res.json() : []).then((list3) => {
+        published = (Array.isArray(list3) ? list3 : []).map(publishedRecord).filter(Boolean);
+        return published;
+      }, () => {
+        publishedLoading = null;
+        return [];
+      });
+    }
+    return publishedLoading;
+  }
+  function libraryData(bundled) {
+    return published ? withPublished(bundled, published) : bundled;
+  }
+  async function fetchListing(id, doFetch = (...a) => g23.fetch(...a)) {
+    let res;
+    try {
+      res = await doFetch(LIBRARY_API + "/" + encodeURIComponent(id), { cache: "no-store", credentials: "omit" });
+    } catch (_) {
+      return { why: "network" };
+    }
+    if (res.status === 404) return { why: "gone" };
+    if (res.status === 413) return { why: "too-large" };
+    if (res.status !== 200) return { why: "network" };
+    try {
+      const record = publishedRecord(await res.json());
+      return record ? { record } : { why: "network" };
+    } catch (_) {
+      return { why: "network" };
+    }
+  }
+  function whenServer(fn) {
+    const A = g23.Account;
+    if (A && typeof A.available === "function" && A.available()) {
+      fn();
+      return;
+    }
+    if (typeof g23.addEventListener !== "function") return;
+    g23.addEventListener("beljar:account", () => {
+      const B = g23.Account;
+      if (B && typeof B.available === "function" && B.available()) fn();
+    }, { once: true });
+  }
+  async function recordEntries(record, doFetch, only) {
+    let r = record;
+    if (r.published && !(r.files || []).every((f) => typeof f.text === "string")) {
+      const got = await fetchListing(r.id, doFetch);
+      if (!got.record) throw new Error(got.why);
+      r = got.record;
+    }
+    const wanted = only ? new Set(only) : null;
+    const files2 = (r.files || []).filter((f) => !wanted || wanted.has(f.path));
+    return Promise.all(files2.map(async (f) => ({ name: f.path, text: await fetchFile(r, f.path, doFetch) })));
+  }
+  function rebase(path, from, into) {
+    const rest = from && path.startsWith(from + "/") ? path.slice(from.length + 1) : path;
+    return into ? into + "/" + rest : rest;
+  }
+  function dirOf2(path) {
+    const i = String(path || "").lastIndexOf("/");
+    return i === -1 ? "" : path.slice(0, i);
+  }
+  function openingFile(record) {
+    const files2 = record.files || [];
+    if (record.open && files2.some((f) => f.path === record.open)) return record.open;
+    const bel = files2.find((f) => /\.bel$/i.test(f.path));
+    return (bel || files2[0] || {}).path || null;
+  }
+  function surname(name) {
+    const parts = String(name).trim().split(/\s+/);
+    return parts[parts.length - 1];
+  }
+  function whoShort(record) {
+    if (record.handles && record.handles.length) return "@" + record.handles[0];
+    const a = record.authors || [];
+    if (!a.length) return "";
+    if (a.length === 1) return a[0];
+    if (a.length === 2) return surname(a[0]) + " and " + surname(a[1]);
+    return surname(a[0]) + " et al.";
+  }
+  function filesWords2(n) {
+    return n === 1 ? "1 file" : n + " files";
+  }
+  function linesWords(n) {
+    return Number(n || 0).toLocaleString("en-US") + (n === 1 ? " line" : " lines");
+  }
+  function tagCounts(records2) {
+    const n = /* @__PURE__ */ new Map();
+    for (const r of records2) for (const t of r.tags || []) n.set(t, (n.get(t) || 0) + 1);
+    return [...n].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, "en", { sensitivity: "base" }));
+  }
+  function withTag(records2, tag) {
+    return tag ? records2.filter((r) => (r.tags || []).includes(tag)) : records2;
+  }
+  var SORTS = Object.freeze([
+    { id: "added", label: "Recently added" },
+    { id: "title", label: "Title" }
+  ]);
+  function titleKey(t) {
+    return String(t || "").replace(/^(the|a|an)\s+/i, "");
+  }
+  function sortRecords(records2, how) {
+    const list3 = records2.slice();
+    if (how === "title") {
+      return list3.sort((a, b) => titleKey(a.title).localeCompare(titleKey(b.title), "en", { sensitivity: "base" }));
+    }
+    const at = (r) => r.published ? Number(r.at || 0) : -1;
+    return list3.map((r, i) => ({ r, i })).sort((a, b) => at(b.r) - at(a.r) || a.i - b.i).map((x) => x.r);
+  }
+  function queryWords(q) {
+    return fold(q).split(/\s+/).map((w) => w.replace(/^@+/, "")).filter(Boolean);
+  }
+  function peopleOf(record) {
+    if (record.handles && record.handles.length) return record.handles.map((h) => ({ label: "@" + h, query: "@" + h }));
+    return (record.authors || []).map((a) => ({ label: a, query: a }));
+  }
+  function fold(s) {
+    return String(s || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  }
+  function foldedHas(text, w) {
+    const t = fold(text);
+    if (t.includes(w)) return true;
+    if (w === "lambda") return t.includes("\u03BB");
+    if (w === "\u03BB") return t.includes("lambda");
+    return false;
+  }
+  function searchRecords(records2, q) {
+    const words = queryWords(q);
+    if (!words.length) return records2.map((record) => ({ record, hit: null }));
+    const out = [];
+    records2.forEach((record, order2) => {
+      const people = (record.authors || []).concat(record.handles || []).join(" ");
+      const fields = {
+        title: record.title,
+        tags: (record.tags || []).join(" "),
+        people,
+        source: record.source || "",
+        summary: record.summary || ""
+      };
+      let score = 0;
+      let insideOnly = true;
+      let hit = null;
+      for (const w of words) {
+        let found = false;
+        if (foldedHas(fields.title, w)) {
+          score += 8;
+          found = true;
+        }
+        if (foldedHas(fields.tags, w)) {
+          score += 4;
+          found = true;
+        }
+        if (foldedHas(fields.people, w) || foldedHas(fields.source, w)) {
+          score += 3;
+          found = true;
+        }
+        if (foldedHas(fields.summary, w)) {
+          score += 2;
+          found = true;
+        }
+        if (found) insideOnly = false;
+        for (const f of record.files || []) {
+          const item = (f.items || []).find(([name]) => foldedHas(name, w));
+          if (item) {
+            if (!hit || hit.name == null) hit = { path: f.path, name: item[0], line: item[1] };
+            score += 1;
+            found = true;
+            break;
+          }
+          if (foldedHas(f.path, w)) {
+            if (!hit) hit = { path: f.path, name: null, line: null };
+            score += 1;
+            found = true;
+            break;
+          }
+        }
+        if (!found) return;
+      }
+      out.push({ record, hit: insideOnly ? hit : null, score, order: order2 });
+    });
+    return out.sort((a, b) => b.score - a.score || a.order - b.order).map(({ record, hit }) => ({ record, hit }));
+  }
+  function markRuns(text, words) {
+    const src = String(text || "");
+    if (!words || !words.length || !src) return src ? [{ text: src, mark: false }] : [];
+    const folded = fold(src);
+    if (folded.length !== src.length) return [{ text: src, mark: false }];
+    const on = new Array(src.length).fill(false);
+    for (const w of words) {
+      if (!w) continue;
+      for (let at = folded.indexOf(w); at !== -1; at = folded.indexOf(w, at + 1)) {
+        for (let i = at; i < at + w.length; i++) on[i] = true;
+      }
+    }
+    const runs = [];
+    for (let i = 0; i < src.length; ) {
+      let j = i;
+      while (j < src.length && on[j] === on[i]) j++;
+      runs.push({ text: src.slice(i, j), mark: on[i] });
+      i = j;
+    }
+    return runs;
+  }
+
+  // js/library/library-menu.mjs
+  var g24 = globalThis;
+  function menu() {
+    return g24.Menu && typeof g24.Menu.open === "function" ? g24.Menu : null;
+  }
+  function marked(row) {
+    if (!row) return () => {
+    };
+    row.classList.add("is-menu-open");
+    return () => row.classList.remove("is-menu-open");
+  }
+  function menuRowOf(target, root) {
+    for (let n = target; n && n !== root && n.nodeType === 1; n = n.parentElement) {
+      if (typeof n.libraryMenu === "function") return n;
+    }
+    return null;
+  }
+  function bindRowMenus(root) {
+    if (!root || root.libraryMenusBound) return;
+    root.libraryMenusBound = true;
+    root.addEventListener("contextmenu", (e) => {
+      const M = menu();
+      if (!M) return;
+      const row = menuRowOf(e.target, root);
+      if (!row) return;
+      const items = row.libraryMenu();
+      if (!items || !items.length) return;
+      e.preventDefault();
+      let x = e.clientX;
+      let y = e.clientY;
+      if (!x && !y) {
+        const r = row.getBoundingClientRect();
+        x = r.left + 16;
+        y = r.bottom;
+      }
+      const done = marked(row);
+      M.openContext({ x, y, items, target: row, onClose: done });
+    });
+  }
+  function copyWith(text, say3) {
+    const nav = g24.navigator;
+    const p = nav && nav.clipboard ? nav.clipboard.writeText(text) : Promise.reject(new Error("clipboard"));
+    return p.catch(() => {
+      if (say3) say3("Couldn\u2019t copy. Your browser didn\u2019t allow it.", "warn");
+    });
+  }
+
+  // js/library/library-icons.mjs
+  var ICONS = Object.freeze({
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    expand: '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    back: '<path d="m15 18-6-6 6-6"/>',
+    tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5"/>',
+    sort: '<path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/>',
+    "copy-plus": '<line x1="15" x2="15" y1="12" y2="18"/><line x1="12" x2="18" y1="15" y2="15"/><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    "badge-check": '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>',
+    "badge-alert": '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+    file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+    copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    "chevron-down": '<path d="m6 9 6 6 6-6"/>',
+    "chevron-right": '<path d="m9 18 6-6-6-6"/>'
+  });
+  function iconSvg(name, extra) {
+    return '<svg class="lib-i' + (extra ? " " + extra : "") + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-icon="' + name + '">' + (ICONS[name] || "") + "</svg>";
+  }
+
+  // js/library/catalogue-view.mjs
+  function el4(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function iconButton2(cls, label, name) {
+    const b = el4("button", cls);
+    b.type = "button";
+    b.setAttribute("aria-label", label);
+    b.dataset.tooltip = label;
+    b.innerHTML = iconSvg(name);
+    return b;
+  }
+  function marked2(tag, cls, text, words) {
+    const n = el4(tag, cls);
+    for (const r of markRuns(text, words)) n.appendChild(r.mark ? el4("mark", null, r.text) : document.createTextNode(r.text));
+    return n;
+  }
+  function openChoices(anchor, items, onPick) {
+    const host = anchor.closest(".lib-cat__head, .lib-panel__sec") || anchor.parentNode;
+    const old = host.querySelector(".lib-choices");
+    if (old) {
+      old.remove();
+      anchor.setAttribute("aria-expanded", "false");
+      return;
+    }
+    const list3 = el4("div", "lib-choices");
+    list3.setAttribute("role", "menu");
+    for (const it of items) {
+      const b = el4("button", "lib-choices__item" + (it.on ? " is-on" : ""));
+      b.type = "button";
+      b.setAttribute("role", "menuitemradio");
+      b.setAttribute("aria-checked", it.on ? "true" : "false");
+      b.appendChild(el4("span", "lib-choices__label", it.label));
+      if (it.count != null) b.appendChild(el4("span", "lib-choices__count", String(it.count)));
+      b.addEventListener("click", () => close2(it));
+      list3.appendChild(b);
+    }
+    const box = anchor.getBoundingClientRect();
+    const hostBox = host.getBoundingClientRect();
+    list3.style.setProperty("--lib-choices-right", Math.max(0, hostBox.right - box.right) + "px");
+    host.appendChild(list3);
+    anchor.setAttribute("aria-expanded", "true");
+    const first = list3.querySelector(".is-on") || list3.firstChild;
+    if (first) first.focus();
+    function onKey(e) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        close2(null);
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const all = [...list3.querySelectorAll(".lib-choices__item")];
+        const i = all.indexOf(document.activeElement);
+        const next = all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length];
+        if (next) next.focus();
+      }
+    }
+    function onAway(e) {
+      if (!list3.contains(e.target) && e.target !== anchor && !anchor.contains(e.target)) close2(null);
+    }
+    function close2(it) {
+      list3.remove();
+      anchor.setAttribute("aria-expanded", "false");
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onAway, true);
+      if (it) onPick(it);
+      else anchor.focus();
+    }
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onAway, true);
+  }
+  function drawCatalogue(root, opts) {
+    const state2 = Object.assign({ query: "", tag: null, sort: "added" }, opts.state || {});
+    let data = opts.data || { fundamentals: [], records: [] };
+    root.classList.add("lib-cat");
+    root.dataset.where = opts.where || "page";
+    root.replaceChildren();
+    bindRowMenus(root);
+    if (opts.where !== "window") root.appendChild(el4("h1", "lib-cat__title", "Library"));
+    const search = el4("label", "lib-search");
+    search.innerHTML = iconSvg("search");
+    const input = el4("input", "lib-search__input");
+    input.type = "search";
+    input.setAttribute("aria-label", "Search the library");
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.value = state2.query;
+    search.appendChild(input);
+    const clear2 = iconButton2("lib-search__clear", "Clear", "x");
+    search.appendChild(clear2);
+    if (opts.where !== "window") {
+      const kbd = el4("kbd", "lib-search__key", "/");
+      kbd.setAttribute("aria-hidden", "true");
+      search.appendChild(kbd);
+    }
+    root.appendChild(search);
+    const body = el4("div", "lib-cat__body");
+    root.appendChild(body);
+    function changed() {
+      if (typeof opts.onState === "function") opts.onState(Object.assign({}, state2));
+    }
+    function open8(record, e) {
+      if (typeof opts.onOpen === "function") opts.onOpen(record, e);
+    }
+    function holder(cls, record) {
+      const href = typeof opts.href === "function" ? opts.href(record) : null;
+      const n = el4(href ? "a" : "button", cls);
+      if (href) n.href = href;
+      else n.type = "button";
+      n.dataset.record = record.id;
+      if (typeof opts.menu === "function") n.libraryMenu = () => opts.menu(record);
+      n.addEventListener("click", (e) => {
+        if (href && (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1)) return;
+        if (typeof opts.onOpen !== "function") return;
+        e.preventDefault();
+        open8(record, e);
+      });
+      return n;
+    }
+    function row(record, words, hit, fundamental) {
+      const li = el4("li");
+      const a = holder("lib-row", record);
+      const title = el4("span", "lib-row__title");
+      title.appendChild(marked2("span", "lib-row__name", record.title, words));
+      if (fundamental) title.appendChild(el4("span", "lib-row__kind", "Fundamental"));
+      a.appendChild(title);
+      const who = el4("span", "lib-row__who" + (record.handles && record.handles.length ? " is-handle" : ""), whoShort(record) || record.source || "");
+      a.appendChild(who);
+      a.appendChild(marked2("span", "lib-row__sum", record.summary, words));
+      a.appendChild(el4("span", "lib-row__size", filesWords2((record.files || []).length)));
+      if (hit) {
+        const h = el4("span", "lib-row__hit");
+        h.innerHTML = iconSvg("file");
+        h.appendChild(document.createTextNode(hit.path + (hit.name ? " \xB7 " : "")));
+        if (hit.name) h.appendChild(marked2("span", "lib-row__thm", hit.name, words));
+        a.appendChild(h);
+      }
+      li.appendChild(a);
+      return li;
+    }
+    function head(label, count) {
+      const h = el4("div", "lib-cat__head");
+      const h2 = el4("h2", "lib-cat__h", label);
+      h.appendChild(h2);
+      if (count != null) h.appendChild(el4("span", "lib-cat__count", String(count)));
+      return h;
+    }
+    function toolButton(label, name, cls) {
+      const b = el4("button", "lib-tool" + (cls ? " " + cls : ""));
+      b.type = "button";
+      b.setAttribute("aria-haspopup", "menu");
+      b.setAttribute("aria-expanded", "false");
+      b.innerHTML = iconSvg(name);
+      b.appendChild(el4("span", "lib-tool__label", label));
+      return b;
+    }
+    function drawResults() {
+      const words = queryWords(state2.query);
+      const found = searchRecords(data.records, state2.query);
+      const fund = new Set(data.fundamentals.map((r) => r.id));
+      const h = head(found.length === 1 ? "1 result" : found.length + " results");
+      body.appendChild(h);
+      if (!found.length) {
+        body.appendChild(el4("p", "lib-cat__none", "Nothing in the library matches \u201C" + state2.query.trim() + "\u201D."));
+        return;
+      }
+      const ul = el4("ul", "lib-rows");
+      for (const { record, hit } of found) ul.appendChild(row(record, words, hit, fund.has(record.id)));
+      body.appendChild(ul);
+    }
+    function drawShelf() {
+      body.appendChild(head("Fundamentals", data.fundamentals.length));
+      const ol = el4("ol", "lib-fund");
+      data.fundamentals.forEach((record, i) => {
+        const li = el4("li");
+        const a = holder("lib-fund__item", record);
+        a.appendChild(el4("span", "lib-fund__n", String(i + 1).padStart(2, "0")));
+        const t = el4("span", "lib-fund__title", record.title);
+        a.appendChild(t);
+        a.appendChild(el4("span", "lib-fund__sum", record.summary));
+        li.appendChild(a);
+        ol.appendChild(li);
+      });
+      body.appendChild(ol);
+    }
+    function drawEverything() {
+      const narrowed = withTag(data.records, state2.tag);
+      const sorted = sortRecords(narrowed, state2.sort);
+      const h = head("Everything", narrowed.length);
+      const tools = el4("div", "lib-cat__tools");
+      const tagBtn = toolButton(state2.tag || "Tags", "tag", state2.tag ? "is-on" : "");
+      tagBtn.dataset.tool = "tags";
+      tagBtn.addEventListener("click", () => {
+        const tags = tagCounts(data.records);
+        openChoices(tagBtn, [{ label: "All", value: null, on: !state2.tag }].concat(tags.map((t) => ({ label: t.tag, value: t.tag, count: t.count, on: t.tag === state2.tag }))), (it) => {
+          state2.tag = it.value;
+          changed();
+          draw();
+          const again = body.querySelector('[data-tool="tags"]');
+          if (again) again.focus();
+        });
+      });
+      const sortBtn = toolButton((SORTS.find((s) => s.id === state2.sort) || SORTS[0]).label, "sort");
+      sortBtn.dataset.tool = "sort";
+      sortBtn.addEventListener("click", () => {
+        openChoices(sortBtn, SORTS.map((s) => ({ label: s.label, value: s.id, on: s.id === state2.sort })), (it) => {
+          state2.sort = it.value;
+          changed();
+          draw();
+          const again = body.querySelector('[data-tool="sort"]');
+          if (again) again.focus();
+        });
+      });
+      tools.appendChild(tagBtn);
+      tools.appendChild(sortBtn);
+      h.appendChild(tools);
+      body.appendChild(h);
+      const ul = el4("ul", "lib-rows");
+      for (const r of sorted) ul.appendChild(row(r, [], null, false));
+      body.appendChild(ul);
+    }
+    function draw() {
+      body.replaceChildren();
+      search.classList.toggle("has-text", !!state2.query);
+      if (state2.query.trim()) drawResults();
+      else {
+        drawShelf();
+        drawEverything();
+      }
+    }
+    let timer = null;
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        state2.query = input.value;
+        changed();
+        draw();
+      }, 80);
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && input.value) {
+        e.preventDefault();
+        e.stopPropagation();
+        input.value = "";
+        state2.query = "";
+        changed();
+        draw();
+      } else if (e.key === "ArrowDown") {
+        const first = body.querySelector(".lib-row, .lib-fund__item");
+        if (first) {
+          e.preventDefault();
+          first.focus();
+        }
+      } else if (e.key === "Enter") {
+        const first = body.querySelector(".lib-row");
+        if (first && state2.query.trim()) {
+          e.preventDefault();
+          first.click();
+        }
+      }
+    });
+    clear2.addEventListener("click", () => {
+      input.value = "";
+      state2.query = "";
+      changed();
+      draw();
+      input.focus();
+    });
+    body.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const all = [...body.querySelectorAll(".lib-fund__item, .lib-row")];
+      const i = all.indexOf(document.activeElement);
+      if (i === -1) return;
+      e.preventDefault();
+      if (e.key === "ArrowUp" && i === 0) input.focus();
+      else {
+        const next = all[i + (e.key === "ArrowDown" ? 1 : -1)];
+        if (next) next.focus();
+      }
+    });
+    draw();
+    return {
+      input,
+      focusSearch() {
+        input.focus();
+        try {
+          input.select();
+        } catch (_) {
+        }
+      },
+      setData(next) {
+        data = next;
+        draw();
+      },
+      state: () => Object.assign({}, state2)
+    };
+  }
+
+  // js/library/file-tree.mjs
+  function el5(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function treeOf(files2) {
+    const root = { name: "", path: "", dirs: [], files: [] };
+    const byPath = /* @__PURE__ */ new Map([["", root]]);
+    function folder(path) {
+      if (byPath.has(path)) return byPath.get(path);
+      const slash = path.lastIndexOf("/");
+      const parent = folder(slash === -1 ? "" : path.slice(0, slash));
+      const made = { name: path.slice(slash + 1), path, dirs: [], files: [] };
+      parent.dirs.push(made);
+      byPath.set(path, made);
+      return made;
+    }
+    for (const f of files2 || []) {
+      const slash = f.path.lastIndexOf("/");
+      folder(slash === -1 ? "" : f.path.slice(0, slash)).files.push(f);
+    }
+    (function sort(d) {
+      d.dirs.sort((a, b) => a.name.localeCompare(b.name));
+      d.dirs.forEach(sort);
+    })(root);
+    return root;
+  }
+  function pathsUnder(dir) {
+    const out = dir.files.map((f) => f.path);
+    for (const d of dir.dirs) out.push(...pathsUnder(d));
+    return out;
+  }
+  function drawFileTree(ul, record, opts = {}) {
+    const closed = opts.closed || /* @__PURE__ */ new Set();
+    const tree = treeOf(record.files || []);
+    ul.classList.add("lib-tree");
+    ul.setAttribute("role", "tree");
+    function row(node, depth, label, iconName, li) {
+      const r = el5("div", "lib-tree__row");
+      r.style.setProperty("--depth", String(depth));
+      const b = el5("button", "lib-tree__item");
+      b.type = "button";
+      b.setAttribute("role", "treeitem");
+      b.dataset.kind = node.kind;
+      b.dataset.path = node.path;
+      const icon = el5("span", "lib-tree__icon");
+      icon.innerHTML = iconSvg(iconName);
+      b.appendChild(icon);
+      b.appendChild(el5("span", "lib-tree__name", label));
+      r.appendChild(b);
+      if (typeof opts.add === "function") {
+        const add = el5("button", "lib-tree__add");
+        add.type = "button";
+        const words = opts.addLabel || "Add to this project";
+        add.setAttribute("aria-label", words);
+        add.dataset.tooltip = words;
+        add.setAttribute("aria-haspopup", "menu");
+        add.innerHTML = iconSvg("plus");
+        add.addEventListener("click", (e) => {
+          e.stopPropagation();
+          opts.add(node, add);
+        });
+        r.appendChild(add);
+      }
+      if (typeof opts.menu === "function") r.libraryMenu = () => opts.menu(node);
+      li.appendChild(r);
+      return b;
+    }
+    function drawDir(dir, depth, into) {
+      for (const d of dir.dirs) {
+        const li = el5("li", "lib-tree__node");
+        const node = { kind: "folder", path: d.path, paths: pathsUnder(d) };
+        const shut = closed.has(d.path);
+        const b = row(node, depth, d.name, "chevron-right", li);
+        b.setAttribute("aria-expanded", shut ? "false" : "true");
+        const kids = el5("ul", "lib-tree__kids");
+        kids.setAttribute("role", "group");
+        kids.hidden = shut;
+        b.addEventListener("click", () => {
+          const open8 = kids.hidden;
+          kids.hidden = !open8;
+          b.setAttribute("aria-expanded", open8 ? "true" : "false");
+          if (open8) closed.delete(d.path);
+          else closed.add(d.path);
+        });
+        drawDir(d, depth + 1, kids);
+        li.appendChild(kids);
+        into.appendChild(li);
+      }
+      for (const f of dir.files) {
+        const li = el5("li", "lib-tree__node");
+        const node = { kind: "file", path: f.path, paths: [f.path] };
+        const b = row(node, depth, f.path.slice(f.path.lastIndexOf("/") + 1), "file", li);
+        b.setAttribute("aria-current", f.path === opts.current ? "true" : "false");
+        b.addEventListener("click", () => {
+          if (typeof opts.onFile === "function") opts.onFile(f.path);
+        });
+        into.appendChild(li);
+      }
+    }
+    ul.replaceChildren();
+    drawDir(tree, 0, ul);
+    return {
+      setCurrent(path) {
+        for (const b of ul.querySelectorAll('.lib-tree__item[data-kind="file"]')) {
+          b.setAttribute("aria-current", b.dataset.path === path ? "true" : "false");
+        }
+        let li = ul.querySelector('.lib-tree__item[aria-current="true"]');
+        li = li && li.closest(".lib-tree__kids");
+        while (li && ul.contains(li)) {
+          if (li.hidden) {
+            li.hidden = false;
+            const head = li.parentElement.querySelector(":scope > .lib-tree__row > .lib-tree__item");
+            if (head) {
+              head.setAttribute("aria-expanded", "true");
+              closed.delete(head.dataset.path);
+            }
+          }
+          li = li.parentElement && li.parentElement.closest(".lib-tree__kids");
+        }
+      }
+    };
+  }
+
+  // js/verify/checks.mjs
+  function reasonKind(r) {
+    if (!r || !r.theorem) return null;
+    if (/has no totality declaration/.test(r.words)) return "total";
+    if (/is trusted \(\/ trust \/\)/.test(r.words)) return "trust";
+    const h = /has (\d+) holes? open/.exec(r.words);
+    if (h) return "holes:" + h[1];
+    return null;
+  }
+  function checksOf(functions, reasons) {
+    const byFn = /* @__PURE__ */ new Map();
+    const notes = [];
+    for (const r of reasons || []) {
+      const kind = reasonKind(r);
+      if (!kind) {
+        notes.push(noteOf(r));
+        continue;
+      }
+      const key = r.file + "\0" + r.line + "\0" + r.theorem;
+      if (!byFn.has(key)) byFn.set(key, [r.file, r.line, r.theorem, kind]);
+      else if (kind.startsWith("holes:")) byFn.get(key)[3] = kind;
+    }
+    return { functions, unchecked: [...byFn.values()], notes };
+  }
+  function noteOf(r) {
+    const words = String(r.words || "");
+    if (/^With coverage checked everywhere/.test(words)) {
+      const at = /File "([^"]+)", line (\d+)/.exec(words);
+      return at ? [at[1], Number(at[2]), "Not every case is covered"] : [r.file || null, null, "Not every case is covered"];
+    }
+    return [r.file || null, Number.isInteger(r.line) ? r.line : null, words];
+  }
+  function whyWords(why) {
+    if (why === "total") return "No totality declaration";
+    if (why === "trust") return "Trusted";
+    const n = Number(String(why).split(":")[1]) || 0;
+    return n === 1 ? "1 hole open" : n + " holes open";
+  }
+  function checksSentence(c, level) {
+    const n = c.functions;
+    const done = Math.max(0, n - c.unchecked.length);
+    const fns = n === 1 ? "function" : "functions";
+    if (!n) return level === "checked" ? "Beluga checked every type. There are no functions whose termination it could check." : "There are no functions whose termination Beluga could check.";
+    if (level === "checked") return n === 1 ? "Beluga checked termination and coverage for its one function." : `Beluga checked termination and coverage for all ${n} ${fns}.`;
+    if (!c.unchecked.length) return n === 1 ? "Beluga checked termination for its one function." : `Beluga checked termination for all ${n} ${fns}.`;
+    return `Beluga checked termination for ${done} of ${n} ${fns}.`;
+  }
+  function notesSentence(c) {
+    const cover = c.notes.filter((n) => n[2] === "Not every case is covered").length;
+    const other = c.notes.length - cover;
+    const out = [];
+    if (cover) out.push(cover === 1 ? "With coverage checked, one place has cases not covered." : `With coverage checked, ${cover} places have cases not covered.`);
+    if (other) out.push(other === 1 ? "One more thing was not checked." : `${other} more things were not checked.`);
+    return out.join(" ");
+  }
+
+  // js/library/record-view.mjs
+  function el6(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function verdictWords(verdict) {
+    if (!verdict) return "";
+    if (verdict.level === "checked") return "Beluga checked types, coverage and termination for every theorem.";
+    if (verdict.level === "types") return "Beluga accepts it, and some of what it proves was not checked for coverage or termination.";
+    return "";
+  }
+  function drawRecord(root, record, opts) {
+    root.classList.add("lib-rec");
+    root.dataset.where = opts.where || "page";
+    root.dataset.record = record.id;
+    root.replaceChildren();
+    bindRowMenus(root);
+    if (opts.back) {
+      const back = el6(opts.back.href ? "a" : "button", "lib-back");
+      if (opts.back.href) back.href = opts.back.href;
+      else back.type = "button";
+      back.innerHTML = iconSvg("back");
+      back.appendChild(document.createTextNode(opts.back.label || "Library"));
+      back.addEventListener("click", (e) => {
+        if (typeof opts.back.run !== "function") return;
+        if (opts.back.href && (e.metaKey || e.ctrlKey || e.shiftKey)) return;
+        e.preventDefault();
+        opts.back.run();
+      });
+      root.appendChild(back);
+    }
+    const top = el6("div", "lib-rec__top");
+    const heading = el6("div", "lib-rec__heading");
+    heading.appendChild(el6("h1", "lib-rec__title", record.title));
+    const people = peopleOf(record);
+    if (people.length || record.source) {
+      const p = el6("p", "lib-rec__by");
+      const byHandle = !!(record.handles && record.handles.length);
+      people.forEach((who, i) => {
+        if (i) p.appendChild(document.createTextNode(i === people.length - 1 ? " and " : ", "));
+        const n = el6(typeof opts.onPerson === "function" ? "button" : "span", "lib-rec__who" + (byHandle ? " is-handle" : ""), who.label);
+        if (n.tagName === "BUTTON") {
+          n.type = "button";
+          n.dataset.tooltip = "More by " + who.label;
+          n.addEventListener("click", () => opts.onPerson(who.query));
+        }
+        p.appendChild(n);
+      });
+      if (people.length && record.source) p.appendChild(el6("span", "lib-rec__dot", " \xB7 "));
+      if (record.source) p.appendChild(document.createTextNode(record.source));
+      heading.appendChild(p);
+    }
+    top.appendChild(heading);
+    const acts = el6("div", "lib-rec__acts");
+    if (opts.linkUrl) {
+      const link = el6("button", "lib-iconbtn");
+      link.type = "button";
+      link.setAttribute("aria-label", "Copy link");
+      link.dataset.tooltip = "Copy link";
+      link.dataset.action = "link";
+      link.innerHTML = iconSvg("link");
+      link.addEventListener("click", () => {
+        Promise.resolve(opts.copyText ? opts.copyText(opts.linkUrl) : navigator.clipboard.writeText(opts.linkUrl)).then(() => {
+          link.innerHTML = iconSvg("check");
+          link.classList.add("is-done");
+          setTimeout(() => {
+            link.innerHTML = iconSvg("link");
+            link.classList.remove("is-done");
+          }, 1400);
+        }, () => {
+        });
+      });
+      acts.appendChild(link);
+    }
+    for (const a of opts.actions || []) {
+      const b = el6("button", "lib-btn" + (a.primary ? " lib-btn--primary" : ""));
+      b.type = "button";
+      b.dataset.action = a.id;
+      b.innerHTML = iconSvg(a.icon);
+      b.appendChild(el6("span", null, a.label));
+      b.addEventListener("click", () => a.run(b));
+      acts.appendChild(b);
+    }
+    top.appendChild(acts);
+    root.appendChild(top);
+    const facts = el6("div", "lib-rec__facts");
+    if (record.verdict) {
+      const pill = el6("span", "lib-verdict");
+      pill.dataset.level = record.verdict.level;
+      pill.dataset.tooltip = verdictWords(record.verdict);
+      pill.innerHTML = iconSvg(record.verdict.level === "checked" ? "badge-check" : "badge-alert");
+      pill.appendChild(document.createTextNode(record.verdict.label));
+      facts.appendChild(pill);
+    }
+    for (const t of record.tags || []) {
+      const chip = el6(typeof opts.onTag === "function" ? "button" : "span", "lib-chip", t);
+      if (chip.tagName === "BUTTON") {
+        chip.type = "button";
+        chip.dataset.tooltip = "Everything tagged " + t;
+        chip.addEventListener("click", () => opts.onTag(t));
+      }
+      facts.appendChild(chip);
+    }
+    if (facts.childNodes.length) root.appendChild(facts);
+    if (record.summary) root.appendChild(el6("p", "lib-rec__sum", record.summary));
+    const checksBox = el6("section", "lib-checks");
+    checksBox.setAttribute("aria-label", "What Beluga checked");
+    checksBox.hidden = true;
+    root.appendChild(checksBox);
+    const main = el6("div", "lib-rec__body");
+    const nav = el6("nav", "lib-toc");
+    nav.setAttribute("aria-label", "Files");
+    const tocHead = el6("div", "lib-toc__head");
+    tocHead.appendChild(el6("b", null, filesWords2((record.files || []).length)));
+    tocHead.appendChild(el6("span", null, linesWords(record.lines || 0)));
+    nav.appendChild(tocHead);
+    const toc = el6("ul", "lib-toc__list");
+    nav.appendChild(toc);
+    main.appendChild(nav);
+    const pane = el6("section", "lib-code");
+    const bar = el6("div", "lib-code__bar");
+    const barName = el6("span", "lib-code__name");
+    bar.appendChild(barName);
+    const copyBtn = el6("button", "lib-code__copy");
+    copyBtn.type = "button";
+    copyBtn.setAttribute("aria-label", "Copy this file");
+    copyBtn.dataset.tooltip = "Copy this file";
+    copyBtn.innerHTML = iconSvg("copy");
+    bar.appendChild(copyBtn);
+    pane.appendChild(bar);
+    const box = el6("div", "lib-code__box");
+    box.tabIndex = 0;
+    pane.appendChild(box);
+    main.appendChild(pane);
+    root.appendChild(main);
+    let current = null;
+    let currentText = "";
+    let token = 0;
+    const tree = drawFileTree(toc, record, {
+      current: null,
+      onFile: (path) => choose(path),
+      add: typeof opts.partAdd === "function" ? opts.partAdd : null,
+      menu: typeof opts.partMenu === "function" ? opts.partMenu : null
+    });
+    function goToLine(n) {
+      const line3 = n && box.querySelector('[data-line="' + n + '"]');
+      for (const was of box.querySelectorAll(".is-target")) was.classList.remove("is-target");
+      if (typeof pane.scrollIntoView === "function") pane.scrollIntoView({ block: "nearest" });
+      if (!line3) return;
+      line3.classList.add("is-target");
+      const at = line3.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+      box.scrollTo({ top: Math.max(0, at - box.clientHeight / 3) });
+    }
+    function drawChecks(c) {
+      if (!c || !record.verdict) return;
+      checksBox.replaceChildren();
+      const line3 = el6("p", "lib-checks__line");
+      line3.appendChild(el6("span", null, checksSentence(c, record.verdict.level)));
+      const more = notesSentence(c);
+      if (more) line3.appendChild(el6("span", null, " " + more));
+      checksBox.appendChild(line3);
+      const rows = c.unchecked.map(([file, at, name, why]) => ({ file, at, name, why: whyWords(why) })).concat(c.notes.map(([file, at, words]) => ({ file, at, name: null, why: words })));
+      if (rows.length) {
+        const toggle3 = el6("button", "lib-checks__toggle");
+        toggle3.type = "button";
+        toggle3.setAttribute("aria-expanded", "false");
+        toggle3.innerHTML = iconSvg("chevron-right");
+        toggle3.appendChild(el6("span", null, "What wasn\u2019t checked"));
+        checksBox.appendChild(toggle3);
+        const list3 = el6("ul", "lib-checks__list");
+        list3.hidden = true;
+        for (const r of rows) {
+          const li = el6("li");
+          const b = el6("button", "lib-checks__item");
+          b.type = "button";
+          if (r.file) b.dataset.file = r.file;
+          if (r.at) b.dataset.line = String(r.at);
+          b.appendChild(el6("span", "lib-checks__name" + (r.name ? "" : " is-note"), r.name || r.why));
+          if (r.name) b.appendChild(el6("span", "lib-checks__why", r.why));
+          b.appendChild(el6("span", "lib-checks__at", r.file ? r.file.slice(r.file.lastIndexOf("/") + 1) + (r.at ? ":" + r.at : "") : ""));
+          if (r.file) {
+            b.addEventListener("click", async () => {
+              if (current !== r.file) await choose(r.file);
+              goToLine(r.at);
+            });
+          } else b.disabled = true;
+          li.appendChild(b);
+          list3.appendChild(li);
+        }
+        toggle3.addEventListener("click", () => {
+          list3.hidden = !list3.hidden;
+          toggle3.setAttribute("aria-expanded", list3.hidden ? "false" : "true");
+        });
+        checksBox.appendChild(list3);
+      }
+      checksBox.hidden = false;
+    }
+    if (record.checks) drawChecks(record.checks);
+    else if (record.verdict && Array.isArray(record.reasons) && typeof opts.countFunctions === "function") {
+      Promise.resolve(opts.ready).then(() => {
+        let n = 0;
+        for (const f of record.files || []) {
+          const k = opts.countFunctions(f.path, f.text || "");
+          if (k == null) return;
+          n += k;
+        }
+        drawChecks(checksOf(n, record.reasons));
+      });
+    }
+    async function choose(path, quiet) {
+      const f = (record.files || []).find((x) => x.path === path);
+      if (!f) return;
+      const mine = ++token;
+      current = path;
+      barName.textContent = path;
+      tree.setCurrent(path);
+      box.replaceChildren(el6("p", "lib-code__wait", "Loading\u2026"));
+      let text;
+      try {
+        text = await fetchFile(record, path);
+      } catch (_) {
+        if (mine !== token) return;
+        box.replaceChildren(el6("p", "lib-code__wait", "Couldn\u2019t load this file."));
+        return;
+      }
+      if (mine !== token) return;
+      if (opts.ready) await opts.ready;
+      if (mine !== token) return;
+      currentText = text;
+      opts.code(box, { path, text });
+      box.scrollTop = 0;
+      box.scrollLeft = 0;
+      if (!quiet && typeof opts.onFile === "function") opts.onFile(path);
+      const cur = toc.querySelector('[aria-current="true"]');
+      if (cur && typeof cur.scrollIntoView === "function" && nav.scrollHeight > nav.clientHeight) cur.scrollIntoView({ block: "nearest" });
+    }
+    copyBtn.addEventListener("click", () => {
+      Promise.resolve(opts.copyText ? opts.copyText(currentText) : navigator.clipboard.writeText(currentText)).then(() => {
+        copyBtn.innerHTML = iconSvg("check");
+        setTimeout(() => {
+          copyBtn.innerHTML = iconSvg("copy");
+        }, 1400);
+      }, () => {
+      });
+    });
+    const first = opts.file && (record.files || []).some((f) => f.path === opts.file) ? opts.file : openingFile(record);
+    choose(first, true);
+    return {
+      choose,
+      current: () => current,
+      focus() {
+        const primary = root.querySelector(".lib-btn--primary") || root.querySelector(".lib-back");
+        if (primary) primary.focus();
+      }
+    };
+  }
+
+  // js/library/code-lines.mjs
+  function runsByLine(runs) {
+    const lines = [[]];
+    for (const r of runs) {
+      const parts = String(r.text).split("\n");
+      parts.forEach((part, i) => {
+        if (i > 0) lines.push([]);
+        if (part) lines[lines.length - 1].push({ text: part, cls: r.cls || "" });
+      });
+    }
+    return lines;
+  }
+  function drawLines(box, all, { plain = false } = {}) {
+    const lines = all.length > 1 && !all[all.length - 1].length ? all.slice(0, -1) : all;
+    const pre = document.createElement("pre");
+    pre.className = "lib-lines" + (plain ? " is-plain" : "");
+    lines.forEach((runs, i) => {
+      const line3 = document.createElement("div");
+      line3.className = "lib-line";
+      line3.dataset.line = String(i + 1);
+      const n = document.createElement("span");
+      n.className = "lib-line__n";
+      n.textContent = String(i + 1);
+      line3.appendChild(n);
+      const code = document.createElement("span");
+      code.className = "lib-line__text";
+      for (const r of runs) {
+        if (r.cls) {
+          const s = document.createElement("span");
+          s.className = r.cls;
+          s.textContent = r.text;
+          code.appendChild(s);
+        } else code.appendChild(document.createTextNode(r.text));
+      }
+      if (!runs.length) code.appendChild(document.createTextNode("\u200B"));
+      line3.appendChild(code);
+      pre.appendChild(line3);
+    });
+    box.replaceChildren(pre);
+  }
+
+  // js/library/code-loader.mjs
+  var g25 = typeof window !== "undefined" ? window : globalThis;
+  var CODE_SCRIPT = "/js/library-code.js";
+  var loading2 = null;
+  function loadCodeDrawer() {
+    if (g25.LibraryCode && typeof g25.LibraryCode.draw === "function") return Promise.resolve(g25.LibraryCode.draw);
+    if (!loading2) {
+      loading2 = new Promise((resolve2) => {
+        const s = document.createElement("script");
+        s.src = CODE_SCRIPT;
+        s.async = true;
+        s.onload = () => resolve2(g25.LibraryCode && typeof g25.LibraryCode.draw === "function" ? g25.LibraryCode.draw : null);
+        s.onerror = () => {
+          loading2 = null;
+          s.remove();
+          resolve2(null);
+        };
+        document.head.appendChild(s);
+      });
+    }
+    return loading2;
+  }
+  function plainCode(box, { text }) {
+    drawLines(box, runsByLine([{ text: String(text || ""), cls: "" }]), { plain: true });
+    return null;
+  }
+  function drawCode(box, file) {
+    const draw = g25.LibraryCode && typeof g25.LibraryCode.draw === "function" ? g25.LibraryCode.draw : null;
+    return draw ? draw(box, file) : plainCode(box, file);
+  }
+  function countFunctions(path, text) {
+    const f = g25.LibraryCode && typeof g25.LibraryCode.functions === "function" ? g25.LibraryCode.functions : null;
+    return f ? f(path, text) : null;
+  }
+
+  // js/home/home-library.mjs
+  var g26 = typeof window !== "undefined" ? window : globalThis;
+  function viewOf(loc) {
+    if (Routes.pageOf(loc) !== "library") return { view: "projects" };
+    return { view: "library", record: Routes.recordOf(loc) };
+  }
+  function titleOf(v, record) {
+    if (v.view !== "library") return "BelJar";
+    if (record) return record.title + " \xB7 BelJar";
+    return "Library \xB7 BelJar";
+  }
+  function el7(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  var catalogueState = { query: "", tag: null, sort: "added" };
+  var catalogueScroll = 0;
+  var shown = null;
+  var onProjectsShown = null;
+  var fromCatalogue = false;
+  var focusNext = false;
+  function toast2(message, kind) {
+    const T = g26.Toasts;
+    if (!T) return;
+    if (kind === "warn" && typeof T.warn === "function") T.warn(message);
+    else if (typeof T.show === "function") T.show(message);
+  }
+  async function openCopy(record, button, node) {
+    if (button) button.disabled = true;
+    try {
+      let raw = await recordEntries(record, void 0, node ? node.paths : void 0);
+      let name = record.title;
+      let first = openingFile(record);
+      if (node) {
+        const from = node.kind === "folder" ? node.path : dirOf2(node.path);
+        raw = raw.map((e) => ({ name: rebase(e.name, from, ""), text: e.text }));
+        const base = node.path.slice(node.path.lastIndexOf("/") + 1);
+        name = node.kind === "folder" ? base : base.replace(/\.[^.]+$/, "");
+        first = node.kind === "file" ? raw[0].name : null;
+      }
+      const { projectEntries } = projectEntriesFromRawEntries(raw);
+      const pid = createImportedProject({
+        name,
+        entries: projectEntries,
+        // A published project says which suite each folder runs by; a bundled one is read as an imported folder is.
+        activeCfgByDir: (!node && record.suites && Object.keys(record.suites).length ? record.suites : activeCfgByDirFor(projectEntries)) || void 0,
+        activePath: first || void 0
+      });
+      if (!pid) throw new Error("storage");
+      Routes.go(Routes.editUrl(pid));
+    } catch (_) {
+      if (button) button.disabled = false;
+      toast2("Couldn\u2019t make a copy of this. Check the connection and try again.", "warn");
+    }
+  }
+  function linkTo(record, path) {
+    return Routes.libraryUrl(record.id, true) + (path ? "#" + encodeURI(path) : "");
+  }
+  function recordMenu(record, open8) {
+    return [
+      { label: "Open", onSelect: open8 },
+      { label: "Open in a new tab", onSelect: () => g26.open(Routes.libraryUrl(record.id), "_blank", "noopener") },
+      { label: "Open a copy", onSelect: () => openCopy(record) },
+      { type: "separator" },
+      { label: "Copy link", onSelect: () => copyWith(linkTo(record, null), toast2) }
+    ];
+  }
+  function partMenu(record, node) {
+    const items = [{ label: "Open a copy", onSelect: () => openCopy(record, null, node) }];
+    if (node.kind === "file") {
+      items.push({
+        label: "Copy contents",
+        onSelect: () => recordEntries(record, void 0, [node.path]).then((raw) => copyWith(raw.length ? raw[0].text : "", toast2), () => {
+          toast2("Couldn\u2019t load this file. Check the connection and try again.", "warn");
+        })
+      });
+      items.push({ label: "Copy link", onSelect: () => copyWith(linkTo(record, node.path), toast2) });
+    }
+    return items;
+  }
+  function navNodes(here) {
+    return [["projects", "Projects", () => Routes.homeUrl()], ["library", "Library", () => Routes.libraryUrl()]].map(([id, label, href]) => {
+      const a = el7("a", "home-nav__link" + (id === here ? " is-here" : ""), label);
+      a.dataset.view = id;
+      a.href = href();
+      if (id === here) a.setAttribute("aria-current", "page");
+      a.addEventListener("click", (e) => {
+        if (e.button > 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        go2(href());
+      });
+      return a;
+    });
+  }
+  function drawNav(v) {
+    const nav = document.getElementById("home-nav");
+    if (!nav) return;
+    if (!nav.childElementCount) nav.append(...navNodes(v.view));
+    for (const a of nav.querySelectorAll(".home-nav__link")) {
+      const on = a.dataset.view === v.view;
+      a.classList.toggle("is-here", on);
+      if (on) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    }
+  }
+  function go2(url) {
+    fromCatalogue = false;
+    Routes.show(url);
+    show4();
+  }
+  function drawLibrary(main, v) {
+    const box = el7("div", "home-library__inner");
+    main.replaceChildren(box);
+    loadRecords().then((bundled) => {
+      if (shown !== v) return;
+      const data = libraryData(bundled);
+      if (!v.record) {
+        const cat = drawCatalogue(box, {
+          data,
+          where: "page",
+          href: (r) => Routes.libraryUrl(r.id),
+          onOpen: (r) => {
+            catalogueScroll = main.scrollTop;
+            go2(Routes.libraryUrl(r.id));
+            fromCatalogue = true;
+          },
+          state: catalogueState,
+          onState: (s) => {
+            catalogueState = s;
+          },
+          menu: (r) => recordMenu(r, () => {
+            catalogueScroll = main.scrollTop;
+            go2(Routes.libraryUrl(r.id));
+            fromCatalogue = true;
+          })
+        });
+        main.scrollTop = catalogueScroll;
+        document.title = titleOf(v, null);
+        main.libraryFocus = () => cat.focusSearch();
+        if (focusNext) {
+          focusNext = false;
+          cat.focusSearch();
+        }
+        whenServer(() => loadPublished().then((list3) => {
+          if (shown === v && list3.length) cat.setData(libraryData(bundled));
+        }));
+        return;
+      }
+      const known = data.byId.get(v.record);
+      if (known && !known.published) {
+        drawRecordPage(main, box, v, known);
+        return;
+      }
+      if (known && known.published || /^[A-Za-z0-9_-]{22}$/.test(v.record)) {
+        fetchListing(v.record).then((got) => {
+          if (shown !== v) return;
+          if (got.record) drawRecordPage(main, box, v, got.record);
+          else drawGone(box, v, got.why);
+        });
+        return;
+      }
+      drawGone(box, v, "gone");
+    }, () => {
+      if (shown !== v) return;
+      box.appendChild(el7("p", "lib-gone__text", "Couldn\u2019t load the library. Check the connection and try again."));
+    });
+  }
+  function goneWords(why) {
+    if (why === "too-large") return "This project is too big to show here.";
+    if (why === "network") return "Couldn\u2019t load this. Check the connection and try again.";
+    return "There is nothing in the library at this address.";
+  }
+  function drawGone(box, v, why) {
+    box.classList.add("lib-gone");
+    box.appendChild(el7("p", "lib-gone__text", goneWords(why)));
+    const back = el7("a", "lib-gone__link", "Go to the Library");
+    back.href = Routes.libraryUrl();
+    back.addEventListener("click", (e) => {
+      e.preventDefault();
+      go2(Routes.libraryUrl());
+    });
+    box.appendChild(back);
+    document.title = titleOf(v, null);
+  }
+  function drawRecordPage(main, box, v, record) {
+    document.title = titleOf(v, record);
+    main.scrollTop = 0;
+    const view = drawRecord(box, record, {
+      where: "page",
+      back: {
+        href: Routes.libraryUrl(),
+        label: "Library",
+        run: () => {
+          focusNext = true;
+          if (fromCatalogue) g26.history.back();
+          else go2(Routes.libraryUrl());
+        }
+      },
+      linkUrl: Routes.libraryUrl(record.id, true),
+      actions: [{ id: "copy", label: "Open a copy", icon: "copy-plus", primary: true, run: (b) => openCopy(record, b) }],
+      ready: loadCodeDrawer(),
+      code: drawCode,
+      countFunctions,
+      file: decodeHash(),
+      onFile: (path) => Routes.settle(Routes.libraryUrl(record.id) + "#" + encodeURI(path)),
+      partMenu: (node) => partMenu(record, node),
+      // A tag or a person on the page: the catalogue narrowed to it, or searching for them.
+      onTag: (t) => {
+        catalogueState = Object.assign({}, catalogueState, { query: "", tag: t });
+        catalogueScroll = 0;
+        focusNext = true;
+        go2(Routes.libraryUrl());
+      },
+      onPerson: (q) => {
+        catalogueState = Object.assign({}, catalogueState, { query: q });
+        catalogueScroll = 0;
+        focusNext = true;
+        go2(Routes.libraryUrl());
+      }
+    });
+    main.libraryFocus = () => view.focus();
+    if (focusNext) {
+      focusNext = false;
+      view.focus();
+    }
+  }
+  function decodeHash() {
+    try {
+      return decodeURI(String(g26.location.hash || "").replace(/^#/, "")) || null;
+    } catch (_) {
+      return null;
+    }
+  }
+  function show4() {
+    const v = viewOf(g26.location);
+    shown = v;
+    const projects = document.getElementById("home");
+    const main = document.getElementById("home-library");
+    if (!projects || !main) return v;
+    drawNav(v);
+    document.body.dataset.view = v.view;
+    const library = v.view === "library";
+    projects.hidden = library;
+    main.hidden = !library;
+    if (library) drawLibrary(main, v);
+    else {
+      main.replaceChildren();
+      document.title = titleOf(v, null);
+      if (typeof onProjectsShown === "function") onProjectsShown();
+    }
+    return v;
+  }
+  function mountLibrary(opts = {}) {
+    onProjectsShown = opts.onProjectsShown || null;
+    const main = document.getElementById("home-library");
+    const palette = g26.CommandPalette;
+    if (palette && typeof palette.setProvider === "function") {
+      loadRecords().catch(() => {
+      });
+      palette.setProvider("library", () => {
+        const b = loadedRecords();
+        const d = b ? libraryData(b) : null;
+        return d ? d.records.map((r) => ({ title: r.title, detail: whoShort(r) || r.summary, kind: "library", run: () => go2(Routes.libraryUrl(r.id)) })) : [];
+      });
+    }
+    g26.addEventListener("popstate", () => {
+      fromCatalogue = false;
+      show4();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (!main || main.hidden || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target;
+      const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+      if (typing || document.querySelector("dialog[open]")) return;
+      if (e.key === "/") {
+        const input = main.querySelector(".lib-search__input");
+        if (input) {
+          e.preventDefault();
+          input.focus();
+          input.select();
+        } else if (shown && shown.record) {
+          e.preventDefault();
+          catalogueState = Object.assign({}, catalogueState);
+          go2(Routes.libraryUrl());
+          setTimeout(() => {
+            const i = main.querySelector(".lib-search__input");
+            if (i) i.focus();
+          }, 0);
+        }
+      }
+    });
+    focusNext = true;
+    return show4();
+  }
+
   // js/home/home.mjs
-  var g22 = typeof window !== "undefined" ? window : globalThis;
+  var g27 = typeof window !== "undefined" ? window : globalThis;
   var OPEN_WAIT_MS = 8e3;
   function orderProjects(projects, last, statsOf) {
     const at = new Map(projects.map((p) => [p.id, statsOf(p.id).editedAt || 0]));
@@ -16498,26 +18231,26 @@
   var folderInput = null;
   var mountedAt = 0;
   var unfocused = false;
-  function el4(tag, cls, text) {
+  function el8(tag, cls, text) {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
     if (text != null) n.textContent = text;
     return n;
   }
-  function toast2(message, kind) {
-    const T = g22.Toasts;
+  function toast3(message, kind) {
+    const T = g27.Toasts;
     if (!T) return;
     if (kind === "warn" && typeof T.warn === "function") T.warn(message);
     else if (typeof T.show === "function") T.show(message);
   }
   function conflictsByProject() {
     const out = /* @__PURE__ */ new Map();
-    for (const c of g22.Persist.listConflicts()) out.set(c.pid, (out.get(c.pid) || 0) + 1);
+    for (const c of g27.Persist.listConflicts()) out.set(c.pid, (out.get(c.pid) || 0) + 1);
     return out;
   }
   async function newProject() {
-    const P = g22.Persist;
-    const NP = g22.NamePrompt;
+    const P = g27.Persist;
+    const NP = g27.NamePrompt;
     const name = await NP.open({
       ariaLabel: "New project",
       message: "New project",
@@ -16530,7 +18263,7 @@
     if (name === null) return;
     const pid = P.createProject(String(name).trim() || P.DEFAULT_PROJECT_NAME);
     if (!pid) {
-      toast2("Couldn\u2019t create the project: storage is full.", "warn");
+      toast3("Couldn\u2019t create the project: storage is full.", "warn");
       return;
     }
     Routes.go(Routes.editUrl(pid));
@@ -16542,12 +18275,12 @@
     return "Couldn\u2019t copy the shared project. Try again from its link.";
   }
   async function copyShared(id) {
-    const P = g22.Persist;
+    const P = g27.Persist;
     say2("Copying the shared project\u2026");
     const got = await fetchShare(id);
     const fail = (why) => {
       Routes.settle(Routes.homeUrl());
-      toast2(copyProblem(why), "warn");
+      toast3(copyProblem(why), "warn");
     };
     if (!got.view) return fail(got.why);
     const v = got.view;
@@ -16570,21 +18303,21 @@
     return "Couldn\u2019t join the project. Try the link again.";
   }
   async function joinShared(id) {
-    const A = g22.Account;
+    const A = g27.Account;
     if (!accountKnown) {
       await new Promise((resolve2) => {
-        g22.addEventListener("beljar:account", resolve2, { once: true });
+        g27.addEventListener("beljar:account", resolve2, { once: true });
         setTimeout(resolve2, ACCOUNT_WAIT_MS);
       });
     }
     if (!A || !A.user || !A.user()) {
       const anchor = document.getElementById("btn-account");
-      if (g22.Hint && g22.Hint.show && anchor) {
-        g22.Hint.show({ id: JOIN_HINT, anchor, text: JOIN_HINT_TEXT, side: "below", align: "end", wait: false, onClick: () => anchor.click() });
+      if (g27.Hint && g27.Hint.show && anchor) {
+        g27.Hint.show({ id: JOIN_HINT, anchor, text: JOIN_HINT_TEXT, side: "below", align: "end", wait: false, onClick: () => anchor.click() });
       }
       return;
     }
-    const P = g22.Persist;
+    const P = g27.Persist;
     say2("Joining the project\u2026");
     let r = null;
     try {
@@ -16594,7 +18327,7 @@
     }
     if (!r || !r.ok) {
       Routes.settle(Routes.homeUrl());
-      toast2(joinProblem(r && r.error), "warn");
+      toast3(joinProblem(r && r.error), "warn");
       return;
     }
     if (P.projects().some((p) => p.id === r.pid)) {
@@ -16618,12 +18351,12 @@
         if (!all.length) return;
         const plan = await folderAsProject(all);
         if (!plan) {
-          toast2("No .bel files in that folder.", "warn");
+          toast3("No .bel files in that folder.", "warn");
           return;
         }
         const pid = createImportedProject(plan);
         if (!pid) {
-          toast2("Couldn\u2019t import the folder: storage is full.", "warn");
+          toast3("Couldn\u2019t import the folder: storage is full.", "warn");
           return;
         }
         Routes.go(Routes.editUrl(pid));
@@ -16632,7 +18365,7 @@
     folderInput.click();
   }
   async function renameProject(p) {
-    const NP = g22.NamePrompt;
+    const NP = g27.NamePrompt;
     const next = await NP.open({
       ariaLabel: "Rename project",
       message: "Rename project",
@@ -16642,19 +18375,19 @@
       confirmLabel: "Save"
     });
     if (next !== null && next !== p.name) {
-      g22.Persist.renameProject(p.id, next);
+      g27.Persist.renameProject(p.id, next);
       render4();
     }
     afterDialog(() => focusRow(p.id));
   }
   function downloadProject(p) {
-    const src = g22.Persist.projectFiles(p.id);
-    if (!src || !g22.DownloadZip) return;
-    const archive = g22.DownloadZip.projectArchive(src.name, src.files, src.folders);
-    g22.DownloadZip.downloadZip(archive.entries, archive.fileName);
+    const src = g27.Persist.projectFiles(p.id);
+    if (!src || !g27.DownloadZip) return;
+    const archive = g27.DownloadZip.projectArchive(src.name, src.files, src.folders);
+    g27.DownloadZip.downloadZip(archive.entries, archive.fileName);
   }
   async function deleteProject(p) {
-    const yes = await g22.ConfirmDialog.confirm({
+    const yes = await g27.ConfirmDialog.confirm({
       subject: p.name,
       message: "Delete this project and all of its files?",
       ariaLabel: "Delete project"
@@ -16664,7 +18397,7 @@
       return;
     }
     const at = rowLinks().findIndex((a) => a.closest(".home-row").dataset.pid === p.id);
-    g22.Persist.removeProject(p.id);
+    g27.Persist.removeProject(p.id);
     render4();
     afterDialog(() => {
       const left = rowLinks();
@@ -16673,7 +18406,7 @@
     });
   }
   async function leaveProject(p) {
-    const yes = await g22.ConfirmDialog.confirm({
+    const yes = await g27.ConfirmDialog.confirm({
       subject: p.name,
       message: "Leave this project? It is @" + p.sharedBy + "\u2019s, and stays theirs with everything you wrote in it.",
       confirmLabel: "Leave",
@@ -16684,9 +18417,9 @@
       return;
     }
     try {
-      await g22.Persist.leaveProject(p.id);
+      await g27.Persist.leaveProject(p.id);
     } catch (_) {
-      toast2("Couldn\u2019t leave the project. Try again when you are online.", "warn");
+      toast3("Couldn\u2019t leave the project. Try again when you are online.", "warn");
       return;
     }
     render4();
@@ -16702,14 +18435,14 @@
       { label: "Rename\u2026", onSelect: () => renameProject(p) },
       { label: "Download", onSelect: () => downloadProject(p) },
       // Links and people (js/ui/share-window.mjs), wherever a server keeps them.
-      ...g22.ShareWindow && g22.ShareWindow.available() ? [{ label: "Share\u2026", onSelect: () => g22.ShareWindow.open(p.id, p.name) }] : [],
-      ...g22.PublishWindow && g22.PublishWindow.available() ? [{ label: "Publish\u2026", onSelect: () => g22.PublishWindow.open(p.id, p.name) }] : [],
+      ...g27.ShareWindow && g27.ShareWindow.available() ? [{ label: "Share\u2026", onSelect: () => g27.ShareWindow.open(p.id, p.name) }] : [],
+      ...g27.PublishWindow && g27.PublishWindow.available() ? [{ label: "Publish\u2026", onSelect: () => g27.PublishWindow.open(p.id, p.name) }] : [],
       { type: "separator" },
       // Someone else's project is left, never deleted: only its owner deletes it.
       p.sharedBy ? { label: "Leave\u2026", onSelect: () => leaveProject(p) } : { label: "Delete\u2026", onSelect: () => deleteProject(p) }
     ];
   }
-  var ICONS = {
+  var ICONS2 = {
     more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>',
     folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.4a1.5 1.5 0 0 1 1.1.5L11.5 8h8A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5Z"/><path d="M12 11.25v4.5"/><path d="m10 13.9 2 1.95 2-1.95"/></svg>',
@@ -16719,7 +18452,7 @@
   var START = [
     { id: "new", label: "New project", icon: "plus", run: () => newProject() },
     { id: "import", label: "Import folder", icon: "folder", run: () => pickFolder() },
-    { id: "examples", label: "Browse examples", icon: "library", run: () => Routes.go(Routes.editUrl() + "#library") }
+    { id: "examples", label: "Browse the library", icon: "library", run: () => go2(Routes.libraryUrl()) }
   ];
   var LINKS = [
     { label: "Beluga", href: "https://www.cs.mcgill.ca/~complogic/beluga/" },
@@ -16747,18 +18480,18 @@
     if (btn) btn.focus();
   }
   function rowNode(p, stats, review) {
-    const li = el4("li", "home-row");
+    const li = el8("li", "home-row");
     li.dataset.pid = p.id;
-    const a = el4("a", "home-row__open");
+    const a = el8("a", "home-row__open");
     a.href = Routes.editUrl(p.id);
-    a.appendChild(el4("span", "home-row__name", p.name));
-    if (p.sharedBy) a.appendChild(el4("span", "home-row__by", "Shared by @" + p.sharedBy));
-    if (review) a.appendChild(el4("span", "home-row__mark", reviewWord(review)));
-    a.appendChild(el4("span", "home-row__when", whenEdited(stats.editedAt)));
+    a.appendChild(el8("span", "home-row__name", p.name));
+    if (p.sharedBy) a.appendChild(el8("span", "home-row__by", "Shared by @" + p.sharedBy));
+    if (review) a.appendChild(el8("span", "home-row__mark", reviewWord(review)));
+    a.appendChild(el8("span", "home-row__when", whenEdited(stats.editedAt)));
     li.appendChild(a);
-    const more = el4("button", "icon-btn home-row__more");
+    const more = el8("button", "icon-btn home-row__more");
     more.type = "button";
-    more.innerHTML = ICONS.more;
+    more.innerHTML = ICONS2.more;
     more.setAttribute("aria-label", "More for " + p.name);
     more.setAttribute("aria-haspopup", "menu");
     more.setAttribute("aria-expanded", "false");
@@ -16767,28 +18500,28 @@
     return li;
   }
   function emptyRow() {
-    const li = el4("li", "home-row home-row--empty");
-    const line3 = el4("span", "home-row__open");
-    line3.appendChild(el4("span", "home-row__name", "No projects"));
+    const li = el8("li", "home-row home-row--empty");
+    const line3 = el8("span", "home-row__open");
+    line3.appendChild(el8("span", "home-row__name", "No projects"));
     li.appendChild(line3);
     return li;
   }
   function startNodes() {
     return START.map((s) => {
-      const btn = el4("button", "home-tile");
+      const btn = el8("button", "home-tile");
       btn.type = "button";
       btn.dataset.action = s.id;
-      const glyph2 = el4("span", "home-tile__icon");
+      const glyph2 = el8("span", "home-tile__icon");
       glyph2.setAttribute("aria-hidden", "true");
-      glyph2.innerHTML = ICONS[s.icon];
-      btn.append(glyph2, el4("span", "home-tile__label", s.label));
+      glyph2.innerHTML = ICONS2[s.icon];
+      btn.append(glyph2, el8("span", "home-tile__label", s.label));
       btn.addEventListener("click", s.run);
       return btn;
     });
   }
   function linkNodes() {
     return LINKS.map((l) => {
-      const a = el4("a", "home-link", l.label);
+      const a = el8("a", "home-link", l.label);
       a.href = l.href;
       if (l.here) return a;
       a.target = "_blank";
@@ -16797,8 +18530,8 @@
     });
   }
   function findNodes(chord) {
-    const nodes = [el4("span", null, "Search")];
-    if (chord) nodes.push(el4("kbd", "home-kbd", chord));
+    const nodes = [el8("span", null, "Search")];
+    if (chord) nodes.push(el8("kbd", "home-kbd", chord));
     return nodes;
   }
   function drawFixed() {
@@ -16810,17 +18543,17 @@
   function drawFind() {
     const btn = document.getElementById("home-find");
     if (!btn) return;
-    btn.hidden = !g22.CommandPalette;
+    btn.hidden = !g27.CommandPalette;
     if (btn.hidden) return;
-    const KB = g22.Keybindings;
+    const KB = g27.Keybindings;
     const chord = KB && typeof KB.labelFor === "function" && KB.labelFor("nav.anywhere") || "";
     if (btn.childElementCount && btn.dataset.chord === chord) return;
     btn.dataset.chord = chord;
     btn.replaceChildren(...findNodes(chord));
   }
   function offerSignInHint() {
-    const A = g22.Account;
-    const Hint = g22.Hint;
+    const A = g27.Account;
+    const Hint = g27.Hint;
     const eligible = signInHintDue({
       accountKnown,
       available: !!(A && A.available()),
@@ -16852,16 +18585,16 @@
   function drawRisk() {
     const note = document.getElementById("home-risk");
     if (!note) return;
-    const P = g22.Persist;
+    const P = g27.Persist;
     const atRisk = !!(P.durabilityStatus && P.durabilityStatus().atRisk);
     note.hidden = !atRisk;
     if (atRisk) {
-      const A = g22.Account;
+      const A = g27.Account;
       note.textContent = A && A.available() && !A.user() ? "Safari deletes this site\u2019s data after 7 days without a visit. Sign in, or download your projects, to keep them." : "Safari deletes this site\u2019s data after 7 days without a visit. Download your projects to keep a copy.";
     }
   }
   function render4() {
-    const P = g22.Persist;
+    const P = g27.Persist;
     const main = document.getElementById("home");
     const list3 = document.getElementById("home-list");
     if (!P || !main || !list3) return;
@@ -16879,7 +18612,7 @@
       arriving: listArriving({
         count: projects.length,
         accountKnown,
-        signedIn: !!(g22.Account && g22.Account.user()),
+        signedIn: !!(g27.Account && g27.Account.user()),
         state: sync.state,
         lastSync: sync.lastSync,
         timedOut: Date.now() - mountedAt >= (accountKnown ? OPEN_WAIT_MS : ACCOUNT_WAIT_MS)
@@ -16911,7 +18644,7 @@
     renderQueued = true;
     setTimeout(() => {
       renderQueued = false;
-      if (g22.Menu && g22.Menu.isOpen() || document.querySelector("dialog[open]")) {
+      if (g27.Menu && g27.Menu.isOpen() || document.querySelector("dialog[open]")) {
         setTimeout(queueRender, 300);
         return;
       }
@@ -16920,8 +18653,8 @@
   }
   function settlePending() {
     if (!pending || pending.gaveUp) return;
-    const P = g22.Persist;
-    const A = g22.Account;
+    const P = g27.Persist;
+    const A = g27.Account;
     const signedIn = !!(A && A.user());
     if (signedIn && !pending.asked) {
       pending.asked = true;
@@ -16960,7 +18693,7 @@
     }
   }
   function keymapStyle() {
-    return g22.Settings ? g22.Settings.get("keymapStyle") : "default";
+    return g27.Settings ? g27.Settings.get("keymapStyle") : "default";
   }
   function onListKey(e) {
     const link = e.target && e.target.closest ? e.target.closest(".home-row__open") : null;
@@ -16968,7 +18701,7 @@
     const links = rowLinks();
     const at = links.indexOf(link);
     const row = link.closest(".home-row");
-    const p = g22.Persist.projects().find((x) => x.id === row.dataset.pid);
+    const p = g27.Persist.projects().find((x) => x.id === row.dataset.pid);
     const move = listMove(e, keymapStyle());
     if (move) {
       e.preventDefault();
@@ -17003,9 +18736,9 @@
       row.querySelector(".home-row__more").click();
       return;
     }
-    if (plain && findsByTyping(e.key) && g22.CommandPalette) {
+    if (plain && findsByTyping(e.key) && g27.CommandPalette) {
       e.preventDefault();
-      g22.CommandPalette.open({ query: e.key });
+      g27.CommandPalette.open({ query: e.key });
     }
   }
   var NEWS_MS = 4e3;
@@ -17021,7 +18754,7 @@
     }, NEWS_MS);
   }
   function paletteProjects() {
-    const P = g22.Persist;
+    const P = g27.Persist;
     const projects = P.projects();
     const stats = new Map(projects.map((p) => [p.id, P.projectStats(p.id)]));
     return orderProjects(projects, P.lastProjectId(), (id) => stats.get(id)).map((p) => ({
@@ -17036,15 +18769,15 @@
     else focusFirstAction();
   }
   function mount2() {
-    const P = g22.Persist;
+    const P = g27.Persist;
     if (!P || !document.getElementById("home-list")) return;
-    if (g22.BELJAR_LEAVING) return;
-    if (g22.Frame) g22.Frame.mount();
+    if (g27.BELJAR_LEAVING) return;
+    if (g27.Frame) g27.Frame.mount();
     attachHomeCommands({ newProject, pickFolder, projects: paletteProjects, say: say2 });
     const accountBtn = document.getElementById("btn-account");
     if (accountBtn) {
       const hideSignInHint = () => {
-        if (g22.Hint && g22.Hint.isVisible && g22.Hint.isVisible(SIGN_IN_HINT)) g22.Hint.dismiss(SIGN_IN_HINT);
+        if (g27.Hint && g27.Hint.isVisible && g27.Hint.isVisible(SIGN_IN_HINT)) g27.Hint.dismiss(SIGN_IN_HINT);
       };
       accountBtn.addEventListener("pointerdown", hideSignInHint);
       accountBtn.addEventListener("click", hideSignInHint);
@@ -17052,28 +18785,29 @@
     wireMenuTrigger(accountBtn, {
       side: "bottom",
       align: "end",
-      items: () => g22.Account ? g22.Account.menuItems() : []
+      items: () => g27.Account ? g27.Account.menuItems() : []
     });
     wireMenuTrigger(document.getElementById("btn-sync"), {
       side: "bottom",
       align: "end",
-      items: () => g22.SyncUI ? g22.SyncUI.menuItems() : []
+      items: () => g27.SyncUI ? g27.SyncUI.menuItems() : []
     });
-    const copying = Routes.copyOf(g22.location);
+    const copying = Routes.copyOf(g27.location);
     if (copying) copyShared(copying);
-    const joining = Routes.joinOf(g22.location);
+    const joining = Routes.joinOf(g27.location);
     if (joining) joinShared(joining);
-    const wanted = Routes.pendingOf(g22.location);
+    const wanted = Routes.pendingOf(g27.location);
     if (wanted) pending = { pid: wanted, since: Date.now(), gaveUp: false, asked: false, roundDone: false };
     mountedAt = Date.now();
     render4();
-    if (!pending) focusStart();
+    const view = mountLibrary({ onProjectsShown: queueRender });
+    if (!pending && view.view === "projects") focusStart();
     unfocused = !document.activeElement || document.activeElement === document.body;
     setTimeout(render4, ACCOUNT_WAIT_MS + 50);
     setTimeout(render4, OPEN_WAIT_MS + 50);
     const find = document.getElementById("home-find");
     if (find) find.addEventListener("click", () => {
-      if (g22.CommandPalette) g22.CommandPalette.open();
+      if (g27.CommandPalette) g27.CommandPalette.open();
     });
     const home = document.getElementById("home");
     document.addEventListener("keydown", () => {
@@ -17093,7 +18827,7 @@
     });
     P.onProjectsChange(queueRender);
     P.onSyncSummary(queueRender);
-    g22.addEventListener("beljar:account", () => {
+    g27.addEventListener("beljar:account", () => {
       accountKnown = true;
       queueRender();
     });
@@ -17104,7 +18838,7 @@
     preloadEditorWhenIdle();
   }
   var Home = { mount: mount2, render: render4, say: say2 };
-  g22.Home = Home;
+  g27.Home = Home;
   if (typeof document !== "undefined") {
     if (document.getElementById("home-list")) mount2();
     else document.addEventListener("DOMContentLoaded", mount2, { once: true });

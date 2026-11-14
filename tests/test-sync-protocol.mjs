@@ -107,10 +107,32 @@ expect(hist.owner === 'u_dean' && hist.versions.map((v) => `${v.version}/${v.bas
     `and the submission is done, with its level and reasons (${JSON.stringify(got)})`);
 }
 
+// A verdict reaches everyone on the project (docs/MARKETPLACE.md §5): the owner and a member, not a stranger.
+{
+  const handles = { u_dean: 'dean', u_mia: 'mia' };
+  const team = createMemoryServer({
+    hash: (t) => Promise.resolve(sha256Now(t)),
+    handleOf: (a) => handles[a] || null,
+    accountOf: (h) => Object.keys(handles).find((a) => handles[a] === h) || null,
+  });
+  const dean = team.transport('u_dean');
+  await dean.commit('t1', { id: 't1-1', base: 0, manifest: { v: 1, name: 'T', createdAt: 1, files: [], folders: [], suites: {} } });
+  expect((await dean.invite('t1', 'mia')).ok, 'a member');
+  const s = await dean.submit('t1', {});
+  team.postVerdict(s.id, { level: 'checked', label: 'Checked', reasons: [], runtime: null, at: 1, log: '' });
+  const mine = await dean.notices();
+  const hers = await team.transport('u_mia').notices();
+  expect(mine.length === 1 && hers.length === 1 && hers[0].level === 'checked' && hers[0].title === null && mine[0].id !== hers[0].id,
+    'the owner and the member each have the verdict, as notices of their own (no listing: no title)');
+  expect((await team.transport('u_stranger').notices()).length === 0, 'and nobody else');
+  await team.transport('u_mia').markNotices({ dismiss: [hers[0].id] });
+  expect((await dean.notices()).length === 1, 'dismissing hers leaves his');
+}
+
 // Publishing (docs/MARKETPLACE.md §3), on the reference server.
 {
   const pub = createMemoryServer({ hash: (t) => Promise.resolve(sha256Now(t)) });
-  await publishRules({ dean: pub.transport('u_dean'), other: pub.transport('u_other'), postVerdict: async (id, v) => pub.postVerdict(id, v) }, expect);
+  await publishRules({ dean: pub.transport('u_dean'), other: pub.transport('u_other'), postVerdict: async (id, v) => pub.postVerdict(id, v), library: pub }, expect);
 }
 
 // What an account may hold, on a server made with small limits (plan v6 c10).

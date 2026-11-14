@@ -501,3 +501,52 @@
     display: none;
   }
 }
+
+/* ── the two views: Projects and the Library (docs/LIBRARY.md §3) ─────────── */
+
+.home-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--lib-1);
+  margin-left: var(--lib-8);
+}
+
+.home-nav__link {
+  padding: var(--lib-1) var(--lib-4);
+  border-radius: var(--radius-md);
+  color: var(--header-menu-fg);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  text-decoration: none;
+}
+
+.home-nav__link.is-here {
+  background: var(--lib-wash-strong);
+  color: var(--header-menu-fg-active);
+}
+
+.home-nav__link:focus-visible {
+  outline: none;
+  box-shadow: var(--lib-focus-ring);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .home-nav__link:not(.is-here):hover {
+    color: var(--header-menu-fg-active);
+  }
+}
+
+.home-library {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.home-library[hidden],
+.home[hidden] {
+  display: none;
+}
+
+.home-library__inner {
+  padding: var(--lib-10) var(--lib-8) var(--lib-10);
+}

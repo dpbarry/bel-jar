@@ -46,6 +46,9 @@ export const ACCOUNT_ROWS = [
   // Versions sent to be checked (docs/MARKETPLACE.md §2).
   ['submissions', 'project IN (SELECT id FROM projects WHERE owner = ?)'],
   ['listings', 'project IN (SELECT id FROM projects WHERE owner = ?)'],
+  // Notices (docs/MARKETPLACE.md §5): about the account's projects, and for the account.
+  ['notices', 'project IN (SELECT id FROM projects WHERE owner = ?)'],
+  ['notices', 'account = ?'],
   ['versions', 'project IN (SELECT id FROM projects WHERE owner = ?)'],
   ['projects', 'owner = ?'],
   ['texts', 'account = ?'],

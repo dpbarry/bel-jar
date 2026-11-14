@@ -16,6 +16,7 @@
 import '../ui/tooltips.mjs';
 import '../ui/toasts.mjs';
 import '../ui/notifications.mjs';
+import { startRemoteNotices } from '../ui/remote-notices.mjs';
 import { settingRow } from '../persist/settings-schema.mjs';
 import { applyDocumentSettings } from '../persist/settings-apply.mjs';
 
@@ -77,6 +78,9 @@ function mount() {
   if (global.Toasts && typeof global.Toasts.init === 'function') global.Toasts.init();
   if (global.Notifications && typeof global.Notifications.init === 'function') {
     global.Notifications.init();
+    // The server's notices in the bell, on both pages (docs/MARKETPLACE.md §5).
+    const remote = startRemoteNotices();
+    teardown.push(() => remote.stop());
   }
 
   track(document.getElementById('btn-theme'), 'click', toggleTheme);

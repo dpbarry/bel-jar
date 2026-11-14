@@ -34,10 +34,10 @@ export const OWNER_ONLY_WORDS = 'Only the project’s owner can publish it.';
 export const PUBLISH_HELP = {
   aria: 'About publishing',
   paragraphs: [
-    'A published project is listed in Explore. Anyone can find it there, read it and open a copy in BelJar. '
+    'A published project is listed in the Library. Anyone can find it there, read it and open a copy in BelJar. '
       + 'The listing shows the title, summary and tags you write here, and names you and the people on the project by GitHub handle. '
       + 'It shows the project as it was when you published it, and later edits appear only when you publish again. '
-      + 'Unpublish takes it out of Explore straight away.',
+      + 'Unpublish takes it out of the Library straight away.',
   ],
 };
 
@@ -50,11 +50,11 @@ export function standing(listing, now = Date.now()) {
       state: shown.level,
       glyph: shown.level === 'checked' ? 'badge-check' : 'circle-check',
       label: shown.label,
-      words: 'Version ' + shown.version + ' is in Explore. It was checked ' + whenWords(shown.checkedAt, now) + '.',
+      words: 'Version ' + shown.version + ' is in the Library. It was checked ' + whenWords(shown.checkedAt, now) + '.',
     };
   }
   if (latest && latest.state === 'done') {
-    return { state: 'failed', glyph: 'alert', label: 'Not listed', words: 'Version ' + latest.version + ' failed, so it isn’t in Explore.' };
+    return { state: 'failed', glyph: 'alert', label: 'Not listed', words: 'Version ' + latest.version + ' failed, so it isn’t in the Library.' };
   }
   return {
     state: 'wait',

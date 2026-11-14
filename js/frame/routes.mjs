@@ -5,6 +5,9 @@
  *   editor   /edit?p=ID   edit.html      one project, named by its address
  *   privacy  /privacy     privacy.html   what BelJar keeps (a page to read)
  *   share    /s/ID        share.html     a project someone shared (share.html?s=ID on a static server)
+ *   library  /library     index.html     the Library, a view of home (docs/LIBRARY.md): every
+ *                                       record, and one record at /library/ID
+ *                                       (index.html?library, index.html?library=ID on a static server)
  *   join     /j/ID        → /?join=ID    an invite link: home joins the project and opens it
  *                                       (index.html?join=ID on a static server)
  *
@@ -32,6 +35,14 @@ const EDIT_ANY = /(?:^|\/)edit(?:\.html)?\/?$/;
 const PRIVACY_ANY = /(?:^|\/)privacy(?:\.html)?\/?$/;
 const SHARE_PATH = /(?:^|\/)s\/([^/]*)\/?$/;
 const SHARE_PAGE = /(?:^|\/)share(?:\.html)?\/?$/;
+const LIBRARY_PATH = /(?:^|\/)library(?:\/([^/.]*))?\/?$/;
+
+/**
+ * What names a record (docs/LIBRARY.md §1): a bundled one by its slug
+ * (library/catalog.json), a published one by its listing's id (22 base64url
+ * characters, as protocol.mjs makes them).
+ */
+export const RECORD_ID = /^(?:[a-z0-9][a-z0-9-]{0,47}|[A-Za-z0-9_-]{22})$/;
 
 /** A link's address as protocol.mjs makes them (SHARE_ID): 22 base64url characters. */
 export const SHARE_ID = /^[A-Za-z0-9_-]{22}$/;
@@ -45,7 +56,7 @@ function short() {
   if (g.BELJAR_DEPLOYED) return true;
   const path = g.location && typeof g.location.pathname === 'string' ? g.location.pathname : '';
   // The reading page at /s/ID is served by the Worker too: relative files would land under /s/.
-  return EDIT_SHORT.test(path) || SHARE_PATH.test(path);
+  return EDIT_SHORT.test(path) || SHARE_PATH.test(path) || LIBRARY_PATH.test(path);
 }
 
 function query(pairs) {
@@ -106,6 +117,22 @@ export function shareUrl(id, absolute) {
 }
 
 /**
+ * The Library (docs/LIBRARY.md), or record `id` in it. `absolute`: the whole
+ * address, to copy and send.
+ */
+export function libraryUrl(id, absolute) {
+  const rel = short()
+    ? '/library' + (id ? '/' + encodeURIComponent(id) : '')
+    : 'index.html?library' + (id ? '=' + encodeURIComponent(id) : '');
+  if (!absolute) return rel;
+  try {
+    return new URL(rel, g.location && g.location.href ? g.location.href : 'https://beljar.deanbarry.com/').href;
+  } catch (_) {
+    return rel;
+  }
+}
+
+/**
  * An invite link (docs/PERSIST.md §5.13): following it signed in adds you to the
  * project and opens it. `absolute`: the whole address, to copy and send.
  */
@@ -135,6 +162,8 @@ export function pageOf(loc) {
   const p = String((loc && loc.pathname) || '');
   if (EDIT_ANY.test(p)) return 'edit';
   if (SHARE_PATH.test(p) || SHARE_PAGE.test(p)) return 'share';
+  if (LIBRARY_PATH.test(p)) return 'library';
+  if (!EDIT_ANY.test(p) && !PRIVACY_ANY.test(p) && hasParam(loc, 'library')) return 'library';
   return PRIVACY_ANY.test(p) ? 'privacy' : 'home';
 }
 
@@ -156,6 +185,11 @@ export function projectOf(loc) {
   return pageOf(loc) === 'edit' ? projectParam(loc, 'p') : null;
 }
 
+/** Whether the query has `name`, with a value or without (`?library`). */
+function hasParam(loc, name) {
+  return String((loc && loc.search) || '').replace(/^\?/, '').split('&').some((pair) => pair === name || pair.startsWith(name + '='));
+}
+
 /** The first `name=` in the query, raw, or null. */
 function param(loc, name) {
   for (const pair of String((loc && loc.search) || '').replace(/^\?/, '').split('&')) {
@@ -175,6 +209,17 @@ export function shareOf(loc) {
     try { id = decodeURIComponent(id); } catch (_) { return null; }
   }
   return id && SHARE_ID.test(id) ? id : null;
+}
+
+/** The record a Library address names (`/library/ID`, `index.html?library=ID`), or null for the Library itself. */
+export function recordOf(loc) {
+  if (pageOf(loc) !== 'library') return null;
+  const m = LIBRARY_PATH.exec(String(loc.pathname || ''));
+  let id = m && m[1] ? m[1] : param(loc, 'library');
+  if (m && m[1]) {
+    try { id = decodeURIComponent(id); } catch (_) { return null; }
+  }
+  return id && RECORD_ID.test(id) ? id : null;
 }
 
 /** The link home was asked to copy into this browser (`?copy=ID`, Open in BelJar), or null. */
@@ -218,13 +263,27 @@ export function go(url, opts) {
 /**
  * Make the address say what the page is on, without navigating: the editor
  * that opened on a bare `/edit` names its project; home, done waiting for a
- * project, drops the `?open=`.
+ * project, drops the `?open=`. The `#` stays, unless `url` names its own (a
+ * record's page on one of its files): one `#`, never two.
  */
 export function settle(url) {
   const h = g.history;
   const l = g.location;
   if (!h || !l || typeof h.replaceState !== 'function') return false;
-  h.replaceState(h.state, '', url + String(l.hash || ''));
+  const u = String(url);
+  h.replaceState(h.state, '', u.includes('#') ? u : u + String(l.hash || ''));
+  return true;
+}
+
+/**
+ * Show `url` as a new history entry without leaving the document: home's two
+ * views, Projects and the Library, and a record in it (docs/LIBRARY.md). Back
+ * returns to the one before (the page listens for popstate).
+ */
+export function show(url) {
+  const h = g.history;
+  if (!h || typeof h.pushState !== 'function') return false;
+  h.pushState(null, '', url);
   return true;
 }
 
@@ -236,8 +295,9 @@ export function nameProject(pid) {
 }
 
 export const Routes = {
-  PROJECT_ID, SHARE_ID, ISSUES_URL, CONTACT_URL, homeUrl, editUrl, privacyUrl, shareUrl, joinUrl, signInUrl, pageOf, projectOf, pendingOf, shareOf, copyOf, joinOf,
-  go, settle, nameProject, reportIssue,
+  PROJECT_ID, SHARE_ID, RECORD_ID, ISSUES_URL, CONTACT_URL, homeUrl, editUrl, privacyUrl, shareUrl, joinUrl, libraryUrl, signInUrl,
+  pageOf, projectOf, pendingOf, shareOf, copyOf, joinOf, recordOf,
+  go, show, settle, nameProject, reportIssue,
 };
 
 g.Routes = Routes;

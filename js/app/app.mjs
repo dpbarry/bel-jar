@@ -640,7 +640,7 @@ const SIDE_PANELS = {
     onOpenChange: (open) => {
       if (!open) {
         const lib = getLibraryController();
-        if (lib && typeof lib.collapseFolders === 'function') lib.collapseFolders();
+        if (lib && typeof lib.reset === 'function') lib.reset();
       }
     },
   },

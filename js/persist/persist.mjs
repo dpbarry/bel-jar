@@ -667,6 +667,9 @@ export const Persist = {
   publishProject: function (pid, words) { return syncTransport ? syncTransport.publish(pid, words) : Promise.resolve(null); },
   unpublishProject: function (pid) { return syncTransport ? syncTransport.unpublish(pid) : Promise.resolve(null); },
   handOver: function (pid, handle) { return syncTransport ? syncTransport.handOver(pid, handle) : Promise.resolve(null); },
+  // Notices the server makes (docs/MARKETPLACE.md §5, js/ui/remote-notices.mjs): signed in only, null otherwise.
+  notices: function () { return syncTransport ? syncTransport.notices() : Promise.resolve(null); },
+  markNotices: function (o) { return syncTransport ? syncTransport.markNotices(o) : Promise.resolve(null); },
   /** Follow an invite link: { ok, pid } once the account is on it; sync brings the project down. */
   joinProject: function (id) { return syncTransport ? syncTransport.join(id) : Promise.resolve(null); },
   /**

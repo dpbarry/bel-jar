@@ -137,10 +137,10 @@ function buildFoot(view, toggleBtn) {
     foot.appendChild(jump);
   }
 
-  if (view.teaching || view.remote) {
+  if (view.tag) {
     const tag = document.createElement('span');
     tag.className = 'notif-item-tag';
-    tag.textContent = view.teaching ? 'teaching' : 'remote';
+    tag.textContent = view.tag;
     foot.appendChild(tag);
   }
 

@@ -32,7 +32,6 @@
     var backgroundRunItems = deps.backgroundRunItems;
     var resolveAndApplyMove = deps.resolveAndApplyMove;
     var afterSuiteEdit = deps.afterSuiteEdit;
-    var applyFileReplacement = deps.applyFileReplacement;
     var executeUploadPlan = deps.executeUploadPlan;
     var exportLibraryAsNewProject = deps.exportLibraryAsNewProject;
     var projectTreeEmpty = deps.projectTreeEmpty;
@@ -292,20 +291,13 @@
       libraryController = Library.init({
         container: treeEl,
         searchEl: searchEl,
-        listFiles: () => Persist.listFiles(),
-        getActiveCfgForDir: activeCfgForDir,
-        listActiveSuites: () => LibrarySuites.listActiveSuites({
-            listFiles: () => Persist.listFiles(),
-            getActiveCfgsForDir: activeCfgsForDir,
-            getActiveCfgForDir: activeCfgForDir,
-          }),
-        getActiveFileId: () => (getPersist() ? getPersist().getCurrentFileId() : Persist.getActiveFileId()),
-        getEditor: () => getEditor(),
-        applyTip: (el, tip) => setTip(el, tip, { ariaLabel: false }),
         showToast,
         afterSuiteEdit,
-        applyFileReplacement: (id, text) => applyFileReplacement(id, text),
         applyUploadPlan: (plan) => executeUploadPlan(plan, { openTabs: false }),
+        // A file or folder of a record on its own (docs/LIBRARY.md §5): beside the open file, into a suite, into the open file.
+        getActiveFileId: () => (getPersist() ? getPersist().getCurrentFileId() : Persist.getActiveFileId()),
+        getEditor: () => getEditor(),
+        activeCfgsForDir: (dir) => activeCfgsForDir(dir),
         onProjectChanged: ({ modifiedActive } = {}) => {
           renderTabs();
           renderExplorerTree();

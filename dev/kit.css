@@ -134,3 +134,28 @@
 .kit-window-body {
   padding: 0.75rem;
 }
+
+/* The Library (docs/LIBRARY.md): the catalogue and a record at their page widths, the panel at its own. */
+.kit-frame--library {
+  padding: 1.5rem 1rem;
+}
+
+.kit-frame--lib-panel {
+  width: 18.75rem;
+  padding: 0.5rem 0;
+  background: var(--chrome-bg-sidebar);
+}
+
+/* A file as the pointer leaves it: its + shown. */
+.kit-frame--library .lib-tree__row.is-kit-hover {
+  background: var(--lib-wash-strong);
+}
+
+.kit-frame--library .lib-tree__row.is-kit-hover .lib-tree__add {
+  display: inline-flex;
+}
+
+/* A row as the pointer leaves it: its actions shown. */
+.kit-frame--lib-panel .is-kit-hover .lib-prow__main {
+  background: var(--lib-panel-wash);
+}

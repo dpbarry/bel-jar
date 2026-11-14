@@ -1874,7 +1874,7 @@
     { mode: "search", title: "Search project", detail: "Find text across files", prefix: "%", commandId: "edit.search-project" },
     { mode: "line", title: "Go to line", detail: "Jump to line[:column]", prefix: ":" },
     { mode: "problems", title: "Problems", detail: "Errors & warnings", prefix: "!" },
-    { mode: "library", title: "Library", detail: "Browse library samples", prefix: "/" },
+    { mode: "library", title: "Library", detail: "Go to a record in the library", prefix: "/" },
     { mode: "help", title: "Help", detail: "This mode list", prefix: "?" }
   ];
   var MODE_META = {
@@ -1884,7 +1884,7 @@
     search: { label: "Search", placeholder: "Search project text\u2026" },
     line: { label: "Line", placeholder: "Line number, or line:column\u2026" },
     problems: { label: "Problems", placeholder: "Filter errors & warnings\u2026" },
-    library: { label: "Library", placeholder: "Search library samples\u2026" },
+    library: { label: "Library", placeholder: "Go to a record in the library\u2026" },
     help: { label: "Help", placeholder: "Filter modes\u2026" }
   };
   var MODE_PREFIX = {
@@ -2175,7 +2175,7 @@
     }
     if (parsed.mode === "problems") return "No problems in the project";
     if (parsed.mode === "library") {
-      return parsed.query ? "No matching library samples" : "Type to search the library\u2026";
+      return parsed.query ? "Nothing in the library matches" : "Type to search the library\u2026";
     }
     if (parsed.mode === "help") return "No matching modes";
     return "No matching results";

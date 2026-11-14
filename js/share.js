@@ -7,11 +7,13 @@
   var PRIVACY_ANY = /(?:^|\/)privacy(?:\.html)?\/?$/;
   var SHARE_PATH = /(?:^|\/)s\/([^/]*)\/?$/;
   var SHARE_PAGE = /(?:^|\/)share(?:\.html)?\/?$/;
+  var LIBRARY_PATH = /(?:^|\/)library(?:\/([^/.]*))?\/?$/;
+  var RECORD_ID = /^(?:[a-z0-9][a-z0-9-]{0,47}|[A-Za-z0-9_-]{22})$/;
   var SHARE_ID = /^[A-Za-z0-9_-]{22}$/;
   function short() {
     if (g.BELJAR_DEPLOYED) return true;
     const path = g.location && typeof g.location.pathname === "string" ? g.location.pathname : "";
-    return EDIT_SHORT.test(path) || SHARE_PATH.test(path);
+    return EDIT_SHORT.test(path) || SHARE_PATH.test(path) || LIBRARY_PATH.test(path);
   }
   function query(pairs) {
     const parts = [];
@@ -48,6 +50,15 @@
       return rel;
     }
   }
+  function libraryUrl(id, absolute) {
+    const rel = short() ? "/library" + (id ? "/" + encodeURIComponent(id) : "") : "index.html?library" + (id ? "=" + encodeURIComponent(id) : "");
+    if (!absolute) return rel;
+    try {
+      return new URL(rel, g.location && g.location.href ? g.location.href : "https://beljar.deanbarry.com/").href;
+    } catch (_) {
+      return rel;
+    }
+  }
   function joinUrl(id, absolute) {
     const rel = short() ? "/j/" + encodeURIComponent(id) : "index.html" + query([["join", id]]);
     if (!absolute) return rel;
@@ -66,6 +77,8 @@
     const p = String(loc && loc.pathname || "");
     if (EDIT_ANY.test(p)) return "edit";
     if (SHARE_PATH.test(p) || SHARE_PAGE.test(p)) return "share";
+    if (LIBRARY_PATH.test(p)) return "library";
+    if (!EDIT_ANY.test(p) && !PRIVACY_ANY.test(p) && hasParam(loc, "library")) return "library";
     return PRIVACY_ANY.test(p) ? "privacy" : "home";
   }
   function projectParam(loc, name2) {
@@ -85,6 +98,9 @@
   }
   function projectOf(loc) {
     return pageOf(loc) === "edit" ? projectParam(loc, "p") : null;
+  }
+  function hasParam(loc, name2) {
+    return String(loc && loc.search || "").replace(/^\?/, "").split("&").some((pair2) => pair2 === name2 || pair2.startsWith(name2 + "="));
   }
   function param(loc, name2) {
     for (const pair2 of String(loc && loc.search || "").replace(/^\?/, "").split("&")) {
@@ -110,6 +126,19 @@
       }
     }
     return id && SHARE_ID.test(id) ? id : null;
+  }
+  function recordOf(loc) {
+    if (pageOf(loc) !== "library") return null;
+    const m = LIBRARY_PATH.exec(String(loc.pathname || ""));
+    let id = m && m[1] ? m[1] : param(loc, "library");
+    if (m && m[1]) {
+      try {
+        id = decodeURIComponent(id);
+      } catch (_) {
+        return null;
+      }
+    }
+    return id && RECORD_ID.test(id) ? id : null;
   }
   function copyOf(loc) {
     if (pageOf(loc) !== "home") return null;
@@ -139,7 +168,14 @@
     const h = g.history;
     const l = g.location;
     if (!h || !l || typeof h.replaceState !== "function") return false;
-    h.replaceState(h.state, "", url + String(l.hash || ""));
+    const u = String(url);
+    h.replaceState(h.state, "", u.includes("#") ? u : u + String(l.hash || ""));
+    return true;
+  }
+  function show(url) {
+    const h = g.history;
+    if (!h || typeof h.pushState !== "function") return false;
+    h.pushState(null, "", url);
     return true;
   }
   function nameProject(pid) {
@@ -150,6 +186,7 @@
   var Routes = {
     PROJECT_ID,
     SHARE_ID,
+    RECORD_ID,
     ISSUES_URL,
     CONTACT_URL,
     homeUrl,
@@ -157,6 +194,7 @@
     privacyUrl,
     shareUrl,
     joinUrl,
+    libraryUrl,
     signInUrl,
     pageOf,
     projectOf,
@@ -164,7 +202,9 @@
     shareOf,
     copyOf,
     joinOf,
+    recordOf,
     go,
+    show,
     settle,
     nameProject,
     reportIssue
@@ -4840,7 +4880,7 @@
     note.hidden = false;
     document.body.dataset.state = why;
   }
-  function show(id, view) {
+  function show2(id, view) {
     const files = view.files;
     document.title = view.name ? view.name + " \xB7 BelJar" : "BelJar";
     document.getElementById("share-name").textContent = view.name || "Untitled project";
@@ -4884,7 +4924,7 @@
     const load = async () => {
       document.body.dataset.state = "loading";
       const got = await fetchShare(id);
-      if (got.view) show(id, got.view);
+      if (got.view) show2(id, got.view);
       else say(got.why, load);
     };
     await load();

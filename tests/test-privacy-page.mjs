@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { ACCOUNT_ROWS, NAMES_NO_ACCOUNT, DELETION_RECORD, GRACE_MS } from '../server/deletion.mjs';
 import { SESSION_MS, USED_STEP_MS } from '../server/auth.mjs';
 import { finalTables } from './_schema.mjs';
+import { NOTICE_LIMIT } from '../js/persist/sync/protocol.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -45,6 +46,7 @@ const SAYS = {
   join_links: ['your invite link'],
   listings: ['for a project you publish, its title, summary and tags', 'until you unpublish it'],
   submissions: ['when you send a version of a project to be checked', 'and the result'],
+  notices: ['when a result comes for a project you are on, a notification of it', 'until you dismiss it', 'Only your newest 100 are kept'],
   [DELETION_RECORD]: ['A note that the account is being deleted, holding only its random number'],
 };
 const sql = fs.readdirSync(path.join(root, 'server', 'migrations')).filter((f) => f.endsWith('.sql')).sort()
@@ -99,4 +101,5 @@ const ignored = read('.assetsignore');
 expect(!/privacy/.test(ignored), 'and none of it is kept out of the upload');
 expect(!/—|–/.test(text), 'in the house voice: no dashes');
 
+expect(text.includes('Only your newest ' + NOTICE_LIMIT + ' are kept'), `the notifications kept are the code's number (${NOTICE_LIMIT})`);
 console.log(`OK privacy page (${n} checks: every table named, what Delete account removes said as it is, the code's own numbers, the way to delete, linked and served)`);

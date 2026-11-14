@@ -25,6 +25,19 @@ try {
     cards: [...document.querySelectorAll('.kit-frame > dialog.jar-dialog:not(.share-window-wrap) .jar-dialog__card')].map((c) => getComputedStyle(c).opacity + ':' + c.querySelectorAll('button[data-action]').length).join(),
     dialogsOpen: document.querySelectorAll('dialog:modal').length,
     homeTiles: [...document.querySelectorAll('.kit-frame--home .home-start')].map((a) => [...a.children].map((b) => Math.round(b.getBoundingClientRect().top)).join('=')).join(),
+    library: {
+      fund: document.querySelectorAll('.kit-frame--library .lib-fund__item').length,
+      first: (document.querySelector('.kit-frame--library .lib-rows .lib-row') || {}).dataset?.record || '',
+      firstWho: ((document.querySelector('.kit-frame--library .lib-rows .lib-row .lib-row__who') || {}).textContent) || '',
+      marks: document.querySelectorAll('.kit-frame--library mark').length,
+      lines: document.querySelectorAll('.kit-frame--library .lib-line').length,
+      panelRows: document.querySelectorAll('.kit-frame--lib-panel .lib-prow').length,
+      actsShown: document.querySelectorAll('.kit-frame--lib-panel .lib-prow button:not(.lib-prow__main)').length,
+      folders: document.querySelectorAll('.kit-frame--library .lib-toc .lib-tree__item[data-kind="folder"]').length,
+      plusShown: [...document.querySelectorAll('.kit-frame--library .lib-tree__row.is-kit-hover .lib-tree__add')].map((a) => getComputedStyle(a).display).join(),
+      panelFiles: document.querySelectorAll('.kit-frame--lib-panel .lib-tree__item').length,
+      outline: document.querySelectorAll('.kit-frame--library .lib-toc__thm').length,
+    },
     homeWays: [...document.querySelectorAll('.kit-frame--home .home-start')].map((a) => [...a.querySelectorAll('.home-tile__label')].map((n) => n.textContent).join('/')).join(),
     homeRow: [...document.querySelectorAll('.kit-frame--home .home-row')].slice(0, 1).map((r) => [...r.querySelector('.home-row__open').children].map((c) => c.className).join(' ')).join(),
     homeEdges: [...document.querySelectorAll('.kit-frame--home .home[data-mode="returning"]')].map((m) => {
@@ -93,7 +106,7 @@ try {
     leftLive: document.querySelectorAll('body > .floating-window, body > #notif-panel').length + (window.CommandPalette && window.CommandPalette.isOpen() ? 1 : 0),
   }));
   console.log('  kit:', JSON.stringify({ sections: kit.sections, specimens: kit.specimens }));
-  check(kit.sections.join() === 'Headers,Panel headers,Buttons,The cloud,Menus,Dialogs,Sharing,Publishing,Home,Toasts,Notifications,The strip,A floating window,Version history,The palette,Not on this page yet', `the kit has its sections (${kit.sections.join(', ')})`);
+  check(kit.sections.join() === 'Headers,Panel headers,Buttons,The cloud,Menus,Dialogs,Sharing,Publishing,Home,The Library,Toasts,Notifications,The strip,A floating window,Version history,The palette,Not on this page yet', `the kit has its sections (${kit.sections.join(', ')})`);
   check(!kit.failed.length, `every specimen drew, through the app's own module (${kit.failed.join(' | ') || 'all'})`);
   check(kit.notifCards === 4 && kit.strips === 3 && kit.windows === 2 && kit.paletteRows > 0,
     `one card of each kind, the strip in three states, two windows, and the palette with its rows (${JSON.stringify({ cards: kit.notifCards, strips: kit.strips, windows: kit.windows, paletteRows: kit.paletteRows })})`);
@@ -102,7 +115,11 @@ try {
   check(kit.clouds.length === 7 && kit.clouds.every((c) => /:drawn$/.test(c)), `the cloud in every state of the summary (${kit.clouds.join(' ')})`);
   check(kit.rows === 5 && kit.marks.join() === '2 files to review', `home's rows, with the marker only where files wait to be reviewed (${kit.rows} rows; ${kit.marks.join(', ')})`);
   check(kit.homeRow === 'home-row__name home-row__when', `a project's row says its name and when, and nothing else (${kit.homeRow})`);
-  check(kit.homeWays.split(',').every((w) => w === 'New project/Import folder/Browse examples'), `each page has the three ways to start (${kit.homeWays})`);
+  check(kit.library.fund === 8 && kit.library.first === 'AbCdEfGhIjKlMnOpQrStUv' && kit.library.firstWho === '@dean-b', `the Library: the shelf, and a published project first in Everything, by handle (${JSON.stringify(kit.library)})`);
+  check(kit.library.marks > 3 && kit.library.lines > 50 && kit.library.panelRows > 40 && kit.library.actsShown === 0, 'a search marks its matches, a record draws its code, the panel lists records with no buttons over them');
+  check(kit.library.folders > 3 && /flex/.test(kit.library.plusShown) && kit.library.panelFiles === 0 && kit.library.outline === 0,
+    `a record's files are a tree (no outline), a file pointed at shows its +, and nothing drops down in the panel (${kit.library.folders} folders, + ${kit.library.plusShown}, ${kit.library.panelFiles} files in the panel)`);
+  check(kit.homeWays.split(',').every((w) => w === 'New project/Import folder/Browse the library'), `each page has the three ways to start (${kit.homeWays})`);
   check(kit.homeEdges === '0,0', `one column: a row's name starts at the tiles' left edge, and its date ends at their right (${kit.homeEdges})`);
   check(kit.cards === '1:2,1:2' && kit.dialogsOpen === 0 && kit.buttons >= 12,
     `two dialogs PromptDialog made, each shown in its frame with its two answers, and none left open over the page (${kit.cards})`);
@@ -209,7 +226,8 @@ try {
         const prev = dayNodes[i].lastElementChild.getBoundingClientRect().bottom;
         return Math.round(d.querySelector('.history__day-name').getBoundingClientRect().top - prev);
       }));
-      const r0 = list.querySelectorAll('.history__row');
+      // Two rows of one day: the first two rows overall straddle a heading when today has one version (after midnight).
+      const r0 = [...dayNodes].map((d) => d.querySelectorAll('.history__row')).find((rs) => rs.length >= 2);
       out.between = Math.round(r0[1].getBoundingClientRect().top - r0[0].getBoundingClientRect().bottom);
       const rows = days.flatMap((d) => d.rows);
       out.days = days.map((d) => d.name + ':' + d.rows.length).join(' ');

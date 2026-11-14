@@ -367,6 +367,55 @@
   --publish-words-nudge: calc((var(--publish-label-line) + 2 * var(--publish-label-pad-y) - 1.45em) / 2);
   --publish-help: 1.125rem;
   --publish-window: 27rem;
+  /* The Library (docs/LIBRARY.md): the catalogue's column and a record's, one
+     scale of steps, and the rows' wash. The editor's panel is the same rows,
+     smaller. */
+  --lib-col: 46rem;
+  --lib-rec-col: 64rem;
+  --lib-toc: 15rem;
+  --lib-1: 0.125rem;
+  --lib-2: 0.25rem;
+  --lib-3: 0.375rem;
+  --lib-4: 0.5rem;
+  --lib-5: 0.625rem;
+  --lib-6: 0.75rem;
+  --lib-7: 1rem;
+  --lib-8: 1.5rem;
+  --lib-9: 2.25rem;
+  --lib-10: 2.75rem;
+  --lib-glyph: 1rem;
+  --lib-glyph-sm: 0.875rem;
+  --lib-control: 2.125rem;
+  --lib-tool: 1.75rem;
+  --lib-search: 2.5rem;
+  --lib-search-sm: 1.875rem;
+  --lib-who: 11rem;
+  --lib-num: 1.5rem;
+  --lib-line-n: 2.75rem;
+  /* The code on a record's page: the editor's size, not the page's (Dean, 13 November: it was too large). */
+  --lib-code-size: 0.71875rem;
+  --lib-code-leading: 1.55;
+  --lib-code-bar: 1.875rem;
+  /* A record's page, a step under the catalogue (Dean, 13 November: its text was too large): its buttons and pills. */
+  --lib-rec-control: 1.875rem;
+  --lib-pill: 1.25rem;
+  /* A record's files, as the explorer's tree. */
+  --lib-tree-row: 1.5rem;
+  --lib-tree-start: 0.5rem;
+  --lib-tree-indent: 0.875rem;
+  /* What Beluga did not check, on a record's page: a line it is taken to, and the list's height before it scrolls. */
+  --lib-target: color-mix(in oklab, var(--accent-mid) 12%, transparent);
+  --lib-checks-h: 16rem;
+  --lib-wash: var(--home-pane-hover);
+  --lib-wash-strong: color-mix(in oklab, var(--base-low) 70%, transparent);
+  --lib-mark: color-mix(in oklab, var(--accent-mid) 24%, transparent);
+  --lib-chip-bg: var(--share-mark-bg);
+  --lib-window-w: 61.25rem;
+  --lib-window-h: 44.5rem;
+  /* A row pointed at in the editor's panel: the explorer's own wash, so the two panels agree. */
+  --lib-panel-wash: var(--file-row-hover-bg);
+  /* Written out: --focus-ring is a shadow inside light-dark(), which takes only colours, and draws nothing. */
+  --lib-focus-ring: 0 0 0 0.125rem var(--base-mid);
 
   /* Editor autocomplete — restrained; avoid saturated fill on single-item lists. */
   --editor-ac-radius: 2px;
@@ -579,8 +628,7 @@ html.light {
     textarea,
     [contenteditable='true'],
     .repl-log,
-    .library-preview__pre,
-    .library-match-context,
+    .lib-lines,
     .header-context.is-renaming,
     .header-context-inline-name
   ) {

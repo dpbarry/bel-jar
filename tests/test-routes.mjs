@@ -116,6 +116,42 @@ expect(Routes.pendingOf(at('/', '?open=' + A)) === A && Routes.pendingOf(at('/ed
   expect(Routes.shareOf(at('/', '?s=' + S)) === null, 'and home is no reading page');
 }
 
+// ── 2c. the Library, a view of home (docs/LIBRARY.md §3) ─────────────────────
+on(at('/'), true, () => {
+  expect(Routes.libraryUrl() === '/library' && Routes.libraryUrl('logrel') === '/library/logrel',
+    'deployed, the Library is /library and a record /library/ID');
+  expect(Routes.libraryUrl('logrel', true) === 'https://beljar.deanbarry.com/library/logrel' || /\/library\/logrel$/.test(Routes.libraryUrl('logrel', true)),
+    'and a record\'s whole address, to copy');
+});
+on(at('/index.html'), false, () => {
+  expect(Routes.libraryUrl() === 'index.html?library' && Routes.libraryUrl('logrel') === 'index.html?library=logrel',
+    'on a static server it is home\'s file, asked for the Library');
+});
+on(at('/library/logrel'), false, () => {
+  expect(Routes.editUrl(A) === '/edit?p=' + A && Routes.libraryUrl() === '/library',
+    'a page served at /library/ID is on a server that answers the short forms');
+});
+{
+  const L = (p, s = '') => at(p, s);
+  expect(['/library', '/library/', '/library/logrel', '/library/logrel/'].every((p) => Routes.pageOf(L(p)) === 'library'),
+    'every form of the Library\'s address is the Library');
+  expect(Routes.pageOf(L('/index.html', '?library')) === 'library' && Routes.pageOf(L('/', '?library=arith')) === 'library',
+    'and home\'s file asked for it');
+  expect(Routes.pageOf(L('/library/records.json')) === 'home' && Routes.pageOf(L('/library/data/x.bel')) !== 'library',
+    'the records\' files are files, not the Library');
+  expect(Routes.pageOf(L('/edit', '?library')) === 'edit' && Routes.pageOf(L('/privacy', '?library')) === 'privacy',
+    'the word in another page\'s query does not make it the Library');
+  expect(Routes.recordOf(L('/library/logrel')) === 'logrel' && Routes.recordOf(L('/index.html', '?library=cut-elim')) === 'cut-elim',
+    'the record an address names, in both forms');
+  expect(Routes.recordOf(L('/library')) === null && Routes.recordOf(L('/index.html', '?library')) === null,
+    'the Library itself names none');
+  expect(Routes.recordOf(L('/library/Not%20a%20record')) === null && Routes.recordOf(L('/', '?library=../x')) === null,
+    'anything that is no record id names nothing');
+  expect(Routes.recordOf(L('/library/AbCdEfGhIjKlMnOpQrStUv')) === 'AbCdEfGhIjKlMnOpQrStUv',
+    'a published record is named by its listing\'s id');
+  expect(Routes.recordOf(L('/edit', '?library=logrel')) === null, 'and only on the Library');
+}
+
 // ── 3. the address is made to say where the page is ─────────────────────────
 {
   const calls = [];
@@ -130,6 +166,11 @@ expect(Routes.pendingOf(at('/', '?open=' + A)) === A && Routes.pendingOf(at('/ed
   });
   on(at('/'), true, () => {
     expect(Routes.nameProject(A) === false && calls.length === 1, 'and home is never renamed into an editor address');
+  });
+  // A record's page on one of its files: the address names that file, one # only (it once grew a second).
+  on(Object.assign(at('/library/logrel'), { hash: '#a.bel' }), true, () => {
+    Routes.settle('/library/logrel#b.bel');
+    expect(calls.length === 2 && calls[1].url === '/library/logrel#b.bel', `a new file replaces the #, never adds one (${calls[1] && calls[1].url})`);
   });
   globalThis.history = had;
 }

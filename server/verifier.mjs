@@ -12,10 +12,11 @@
  * compare-and-set: two verifiers asking at once never get the same job. After
  * MAX_ATTEMPTS leases that ran out, the submission is done as Failed. A verdict
  * is kept only under the lease it was claimed with, and only once it passes
- * `checkVerdict` (protocol.mjs). Without a secret set, the routes are not there.
+ * `checkVerdict` (protocol.mjs), and then everyone on the project has a notice of
+ * it (sync-store.mjs `noticeVerdict`). Without a secret set, the routes are not there.
  */
 import { LEASE_MS, MAX_ATTEMPTS, checkVerdict, stoppedVerdict, newShareId, sha256 } from '../js/persist/sync/protocol.mjs';
-import { textPrefix } from './sync-store.mjs';
+import { textPrefix, noticeVerdict } from './sync-store.mjs';
 
 /**
  * @param {{ db: D1Database, texts: R2Bucket, now?: () => number, leaseMs?: number, maxAttempts?: number, newLease?: () => string }} o
@@ -31,6 +32,7 @@ export function createVerifierQueue(o) {
   async function finish(id, verdict, at) {
     await db.prepare("UPDATE submissions SET state = 'done', verdict = ?, checked_at = ?, lease = NULL WHERE id = ?")
       .bind(JSON.stringify(verdict), at, id).run();
+    await noticeVerdict(db, { submission: id, verdict, at });
   }
 
   /** The files of one version, with their texts from the project's owner's pool; null when it is gone. */
@@ -51,9 +53,15 @@ export function createVerifierQueue(o) {
   async function claim() {
     const at = now();
     // A submission whose leases ran out too often is done: it cannot hold the queue.
-    await db.prepare("UPDATE submissions SET state = 'done', verdict = ?, checked_at = ?, lease = NULL "
-      + "WHERE state = 'checking' AND lease_until < ? AND attempts >= ?")
-      .bind(JSON.stringify(stoppedVerdict(at)), at, at, maxAttempts).run();
+    // Its people hear so, as of any verdict (docs/MARKETPLACE.md §5).
+    const stuck = await db.prepare("SELECT id FROM submissions WHERE state = 'checking' AND lease_until < ? AND attempts >= ?")
+      .bind(at, maxAttempts).all();
+    for (const { id } of stuck.results) {
+      const r = await db.prepare("UPDATE submissions SET state = 'done', verdict = ?, checked_at = ?, lease = NULL "
+        + "WHERE id = ? AND state = 'checking' AND lease_until < ? AND attempts >= ?")
+        .bind(JSON.stringify(stoppedVerdict(at)), at, id, at, maxAttempts).run();
+      if (r.meta.changes === 1) await noticeVerdict(db, { submission: id, verdict: stoppedVerdict(at), at });
+    }
     for (let tries = 0; tries < 5; tries += 1) {
       const next = await db.prepare("SELECT id, project, version FROM submissions WHERE state = 'waiting' "
         + "OR (state = 'checking' AND lease_until < ?) ORDER BY created_at LIMIT 1").bind(at).first();
@@ -81,9 +89,13 @@ export function createVerifierQueue(o) {
     const v = checkVerdict(verdict);
     if (!v) return { ok: false, error: 'bad-verdict' };
     if (typeof id !== 'string' || typeof lease !== 'string') return { ok: false, error: 'lease' };
+    const at = now();
     const r = await db.prepare("UPDATE submissions SET state = 'done', verdict = ?, checked_at = ?, lease = NULL "
-      + "WHERE id = ? AND lease = ? AND state = 'checking'").bind(JSON.stringify(v), now(), id, lease).run();
-    return r.meta.changes === 1 ? { ok: true } : { ok: false, error: 'lease' };
+      + "WHERE id = ? AND lease = ? AND state = 'checking'").bind(JSON.stringify(v), at, id, lease).run();
+    if (r.meta.changes !== 1) return { ok: false, error: 'lease' };
+    // The first notice the server makes (docs/MARKETPLACE.md §5): everyone on the project hears it.
+    await noticeVerdict(db, { submission: id, verdict: v, at });
+    return { ok: true };
   }
 
   return { claim, post };

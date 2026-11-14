@@ -2,7 +2,7 @@
 
 Plan phase 06 (the plan of record is the BelJar Online artifact). A published proof looks and
 behaves like a bundled example, and a listing means nothing until a server has checked it. The
-verdict is defined first (§1); the verifier (m2), publishing (m3), Explore (m4), verdicts as
+verdict is defined first (§1); the verifier (m2), publishing (m3), the Library (m4, docs/LIBRARY.md), verdicts as
 notices (m5) and stars, tags and attribution (m6) are built on it.
 
 ## 1. The verdict (m1)
@@ -110,7 +110,7 @@ as a service that restarts, and the secret set on both sides
 
 ## 3. Publishing (m3): decided by Dean, 12 November, all as proposed
 
-A listing is a project put where others can find it (Explore, m4), carrying the verdict of the
+A listing is a project put where others can find it (the Library, m4), carrying the verdict of the
 version it shows. The verifier (§2) is the gate: a listing means nothing until it has a verdict.
 
 1. **Its own window, "Publish…"**, beside Share… (the Project menu, home's row menu, the palette).
@@ -126,7 +126,7 @@ version it shows. The verifier (§2) is the gate: a listing means nothing until 
    characters), and **up to five tags**, typed freely.
 5. **The owner publishes and unpublishes**, as the owner manages people. The listing names the owner
    and the collaborators by GitHub handle.
-6. **Unpublish** takes it out of Explore at once. The submissions and their verdicts stay with the
+6. **Unpublish** takes it out of the Library at once. The submissions and their verdicts stay with the
    project, as its history, until the project is deleted.
 7. **What a reader opens** is the reading page of the listed version (as a version link shows it,
    §5.12 of PERSIST), with its verdict and reasons at the top, and Open in BelJar to copy it.
@@ -146,4 +146,53 @@ for the owner; a collaborator sees how it stands. Publish… is in the Project m
 the palette (`project.publish`). On the kit page in every state, both themes; the end-to-end
 probe is `node scratch/probes/probe-publish.mjs` (publish, Draft, the verifier's own program run
 once, Listed: Checked; a newer version, Types only and why; Unpublish). The reader's page and
-Explore are m4.
+the Library are m4.
+
+## 4. The Library (m4): built 13 November
+
+Explore and the Library are one thing (Dean, 12 November): **docs/LIBRARY.md**. A listed project is a
+record beside the bundled ones, found on home's Library view and in the editor's panel and window, and
+read at `/library/<listing id>`: its words, its people by handle, the verdict and version it shows, and
+that version's files (`GET /api/library`, `GET /api/library/<id>`, §6 there). The probe above goes on
+to find and read it in the Library signed out on another device, and to find it gone after Unpublish.
+
+## 5. Verdicts reach you (m5): built 13 November
+
+The first notice the server makes. When the verifier posts a verdict (`server/verifier.mjs`, including
+one it gives up on after three leases and one whose version is gone), everyone on the project gets a
+row in **`notices`** (migration `0010_notices.sql`), the owner and every member, whether signed in or
+not (`sync-store.mjs` `noticeVerdict`; `memory-server.mjs` the same). A row holds facts, not words
+(`protocol.mjs` `verdictFacts`: the version, the level, the listing's title if it is published, the
+first reason); an account keeps its newest 100 (`NOTICE_LIMIT`, which `privacy.html` states and
+`tests/test-privacy-page.mjs` holds). Deleting the project deletes the notices about it; deleting an
+account, the notices for it and about its projects (`deletion.mjs`).
+
+Two transport methods, on both servers and in `publishRules` and the worker test: `notices()` (the
+account's, newest first) and `markNotices({ read, dismiss })` (another account's ids change nothing).
+
+The page (`js/ui/remote-notices.mjs`, started by the frame on home and in the editor) asks when it loads,
+when sync first starts, and whenever it comes back into view (focus, visibility; asks closer than five
+seconds apart are one), never on sync's rounds. The words are the page's: "Predecessor is Checked",
+"Version 1: Beluga checked types, coverage and termination. It's in the Library."; Types only gives the
+first reason; Failed says "Beluga refused …". The card's tag says publishing. Read here (opening the
+bell) or dismissed here goes back to the server, so it is read or gone on every device; a dismissal made
+offline waits, and the notice stays gone meanwhile (`notification-store.mjs` `applyRemote`, `onRemote`).
+Signed out, the account's notices leave the bell.
+
+Gates: `tests/test-remote-notices.mjs` (the words; two devices on the reference server; offline), the
+protocol suite and `test-sync-worker.mjs` (a member hears it too; the cap; a deleted project's notices
+go); `node scratch/probes/probe-publish.mjs` (the verifier runs, the owner's bell has "Predecessor is
+Checked" unread; another device signed in only afterwards finds it read; dismissed there, it is gone from
+the first).
+
+⛔ Migration 0010 is additive: `npx wrangler d1 migrations apply DB --remote` before the push.
+
+## 6. Found by tag and by author (m6): built 13 November
+
+The plan's test, "a listing can be found by tag and by author", in the Library as it is
+(docs/LIBRARY.md): a published project's tags are among the catalogue's Tags and narrow Everything to
+it; search finds it by any of its people, `@dean-b` or `dean-b`; and on a record's page each tag
+opens the catalogue narrowed to it and each person searches for their work (on home and in the
+editor's window). `probe-publish` finds the listing both ways signed out; `probe:library` follows a
+tag and an author from a record. Stars are not built: they would be a table of their own, and
+nothing yet needs ranking that the order (Recently added, Title) does not give.

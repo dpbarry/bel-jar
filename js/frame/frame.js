@@ -26,8 +26,8 @@
   }
   function separatedFromAnchor(x, y, w, h, anchor, gap) {
     const tr = anchor;
-    const g2 = gap;
-    return x + w <= tr.left - g2 || x >= tr.right + g2 || y + h <= tr.top - g2 || y >= tr.bottom + g2;
+    const g3 = gap;
+    return x + w <= tr.left - g3 || x >= tr.right + g3 || y + h <= tr.top - g3 || y >= tr.bottom + g3;
   }
   function overlapAreaWithAnchor(x, y, w, h, anchor) {
     const tr = anchor;
@@ -43,15 +43,15 @@
     const y2 = Math.min(vh - m, y + h) - Math.max(m, y);
     return Math.max(0, x2) * Math.max(0, y2);
   }
-  function computePointMenuPlacement(tw, th, vw, vh, m, g2, tr) {
-    let x = tr.left + g2;
-    let y = tr.top + g2;
-    if (x + tw > vw - m) x = tr.left - g2 - tw;
-    if (y + th > vh - m) y = tr.top - g2 - th;
+  function computePointMenuPlacement(tw, th, vw, vh, m, g3, tr) {
+    let x = tr.left + g3;
+    let y = tr.top + g3;
+    if (x + tw > vw - m) x = tr.left - g3 - tw;
+    if (y + th > vh - m) y = tr.top - g3 - th;
     const c = clampToViewport(x, y, tw, th, vw, vh, m);
     return { x: c.x, y: c.y, placement: "menu" };
   }
-  function computeSideMenuPlacement(tw, th, vw, vh, m, g2, tr, side, align) {
+  function computeSideMenuPlacement(tw, th, vw, vh, m, g3, tr, side, align) {
     const ah = tr.bottom - tr.top;
     const aw = tr.right - tr.left;
     const alignY = () => {
@@ -67,34 +67,34 @@
     let x;
     let y;
     if (side === "right") {
-      x = tr.right + g2;
-      if (x + tw > vw - m) x = tr.left - g2 - tw;
+      x = tr.right + g3;
+      if (x + tw > vw - m) x = tr.left - g3 - tw;
       y = alignY();
       y = Math.min(Math.max(m, y), Math.max(m, vh - m - th));
     } else if (side === "left") {
-      x = tr.left - g2 - tw;
-      if (x < m) x = tr.right + g2;
+      x = tr.left - g3 - tw;
+      if (x < m) x = tr.right + g3;
       y = alignY();
       y = Math.min(Math.max(m, y), Math.max(m, vh - m - th));
     } else if (side === "bottom") {
-      y = tr.bottom + g2;
-      if (y + th > vh - m) y = tr.top - g2 - th;
+      y = tr.bottom + g3;
+      if (y + th > vh - m) y = tr.top - g3 - th;
       x = alignX();
       x = Math.min(Math.max(m, x), Math.max(m, vw - m - tw));
     } else {
-      y = tr.top - g2 - th;
-      if (y < m) y = tr.bottom + g2;
+      y = tr.top - g3 - th;
+      if (y < m) y = tr.bottom + g3;
       x = alignX();
       x = Math.min(Math.max(m, x), Math.max(m, vw - m - tw));
     }
     const c = clampToViewport(x, y, tw, th, vw, vh, m);
     return { x: c.x, y: c.y, placement: "menu" };
   }
-  function computeMenuPlacementFull(opts, tw, th, vw, vh, m, g2, tr) {
+  function computeMenuPlacementFull(opts, tw, th, vw, vh, m, g3, tr) {
     const side = opts.side;
     const align = opts.align ?? "start";
-    if (!side) return computePointMenuPlacement(tw, th, vw, vh, m, g2, tr);
-    return computeSideMenuPlacement(tw, th, vw, vh, m, g2, tr, side, align);
+    if (!side) return computePointMenuPlacement(tw, th, vw, vh, m, g3, tr);
+    return computeSideMenuPlacement(tw, th, vw, vh, m, g3, tr, side, align);
   }
   function computePosition(opts) {
     const tw = opts.width;
@@ -105,14 +105,14 @@
     const gap = opts.gap ?? DEFAULT_GAP;
     const tr = normalizeAnchor(opts.anchor);
     const m = margin;
-    const g2 = gap;
+    const g3 = gap;
     if (opts.mode === "menu") {
-      return computeMenuPlacementFull(opts, tw, th, vw, vh, m, g2, tr);
+      return computeMenuPlacementFull(opts, tw, th, vw, vh, m, g3, tr);
     }
     const preferPlacement = opts.preferPlacement ?? PREFERENCE_TOOLTIP;
     const requireSeparation = opts.requireSeparation !== false;
     const fits = (x, y) => fitsViewport(x, y, tw, th, vw, vh, m);
-    const sep = (x, y) => !requireSeparation || separatedFromAnchor(x, y, tw, th, tr, g2);
+    const sep = (x, y) => !requireSeparation || separatedFromAnchor(x, y, tw, th, tr, g3);
     const clampY = (x, y) => {
       const iy = Math.min(Math.max(m, y), Math.max(m, vh - m - th));
       return { x, y: iy };
@@ -124,28 +124,28 @@
     function tryPlacement(side) {
       switch (side) {
         case "right": {
-          const x = tr.right + g2;
+          const x = tr.right + g3;
           if (x + tw > vw - m) return null;
           const { y } = clampY(x, tr.top + (tr.bottom - tr.top) / 2 - th / 2);
           if (!fits(x, y) || !sep(x, y)) return null;
           return { x, y, placement: side };
         }
         case "left": {
-          const x = tr.left - g2 - tw;
+          const x = tr.left - g3 - tw;
           if (x < m) return null;
           const { y } = clampY(x, tr.top + (tr.bottom - tr.top) / 2 - th / 2);
           if (!fits(x, y) || !sep(x, y)) return null;
           return { x, y, placement: side };
         }
         case "bottom": {
-          const y = tr.bottom + g2;
+          const y = tr.bottom + g3;
           if (y + th > vh - m) return null;
           const { x } = clampX(tr.left + (tr.right - tr.left) / 2 - tw / 2, y);
           if (!fits(x, y) || !sep(x, y)) return null;
           return { x, y, placement: side };
         }
         case "top": {
-          const y = tr.top - g2 - th;
+          const y = tr.top - g3 - th;
           if (y < m) return null;
           const { x } = clampX(tr.left + (tr.right - tr.left) / 2 - tw / 2, y);
           if (!fits(x, y) || !sep(x, y)) return null;
@@ -160,10 +160,10 @@
       if (pos) return pos;
     }
     const emergency = [
-      () => ({ x: m, y: tr.bottom + g2 }),
-      () => ({ x: vw - m - tw, y: tr.bottom + g2 }),
-      () => ({ x: tr.left - g2 - tw, y: vh - m - th }),
-      () => ({ x: tr.right + g2, y: vh - m - th }),
+      () => ({ x: m, y: tr.bottom + g3 }),
+      () => ({ x: vw - m - tw, y: tr.bottom + g3 }),
+      () => ({ x: tr.left - g3 - tw, y: vh - m - th }),
+      () => ({ x: tr.right + g3, y: vh - m - th }),
       () => ({ x: m, y: m })
     ];
     let best = null;
@@ -184,7 +184,7 @@
       }
     }
     if (best) return best;
-    const c = clampToViewport(tr.right + g2, tr.bottom + g2, tw, th, vw, vh, m);
+    const c = clampToViewport(tr.right + g3, tr.bottom + g3, tw, th, vw, vh, m);
     return { x: c.x, y: c.y, placement: "fallback" };
   }
   var FloatingRectPlacement = {
@@ -1411,6 +1411,7 @@
     const cap = Number.isFinite(o.cap) && o.cap > 0 ? o.cap : DEFAULT_CAP;
     const adapter = o.adapter || createMemoryAdapter();
     const listeners = /* @__PURE__ */ new Set();
+    const remoteSinks = /* @__PURE__ */ new Set();
     let items = [];
     try {
       items = (adapter.load() || []).map(migrateRecord).filter(Boolean);
@@ -1482,19 +1483,33 @@
       notify();
       return rec;
     }
+    function tellRemote(read, gone) {
+      const r = read.filter((x) => x && x.origin === "remote" && x.remoteId).map((x) => x.remoteId);
+      const d = gone.filter((x) => x && x.origin === "remote" && x.remoteId).map((x) => x.remoteId);
+      if (!r.length && !d.length) return;
+      for (const fn of remoteSinks) {
+        try {
+          fn({ read: r, dismiss: d });
+        } catch (_) {
+        }
+      }
+    }
     function dismiss3(id) {
       const idx = items.findIndex((r) => r.id === id);
       if (idx < 0) return false;
-      items.splice(idx, 1);
+      const [gone] = items.splice(idx, 1);
       persist();
       notify();
+      tellRemote([], [gone]);
       return true;
     }
     function clear2() {
       if (items.length === 0) return;
+      const gone = items;
       items = [];
       persist();
       notify();
+      tellRemote([], gone);
     }
     function markRead(id) {
       const rec = get(id);
@@ -1502,22 +1517,67 @@
       rec.readAt = Date.now();
       persist();
       notify();
+      tellRemote([rec], []);
       return true;
     }
     function markAllRead() {
       const now = Date.now();
-      let changed = false;
+      const read = [];
       for (const r of items) {
         if (!r.readAt) {
           r.readAt = now;
-          changed = true;
+          read.push(r);
         }
       }
-      if (changed) {
+      if (read.length) {
         persist();
         notify();
+        tellRemote(read, []);
       }
-      return changed;
+      return read.length > 0;
+    }
+    function applyRemote(inputs) {
+      const fresh = (inputs || []).map(normalizeRecord).filter((r) => r && r.origin === "remote" && r.remoteId);
+      const byRemote = new Map(fresh.map((r) => [r.remoteId, r]));
+      let changed = false;
+      const kept = [];
+      for (const r of items) {
+        if (r.origin !== "remote") {
+          kept.push(r);
+          continue;
+        }
+        const there = inputs ? byRemote.get(r.remoteId) : null;
+        if (!there) {
+          changed = true;
+          continue;
+        }
+        byRemote.delete(r.remoteId);
+        if (there.readAt && !r.readAt) {
+          r.readAt = there.readAt;
+          changed = true;
+        }
+        if (there.title !== r.title || there.body !== r.body) {
+          r.title = there.title;
+          r.body = there.body;
+          changed = true;
+        }
+        kept.push(r);
+      }
+      for (const r of byRemote.values()) {
+        kept.push(r);
+        changed = true;
+      }
+      if (!changed) return false;
+      items = prune(kept, cap);
+      persist();
+      notify();
+      return true;
+    }
+    function onRemote(fn) {
+      if (typeof fn !== "function") return () => {
+      };
+      remoteSinks.add(fn);
+      return () => remoteSinks.delete(fn);
     }
     function subscribe(fn) {
       if (typeof fn !== "function") return () => {
@@ -1535,6 +1595,8 @@
       clear: clear2,
       markRead,
       markAllRead,
+      applyRemote,
+      onRemote,
       count,
       unreadCount,
       subscribe,
@@ -1649,6 +1711,8 @@
       unread: !rec.readAt,
       remote: rec.origin === "remote",
       teaching: rec.category === "teaching",
+      // The word under a card that says what it is about: a verdict says publishing, never "remote".
+      tag: rec.category === "teaching" ? "teaching" : rec.origin === "remote" ? rec.source === "verifier" ? "publishing" : "cloud" : null,
       stamp: formatStamp(rec.createdAt, now),
       stampFull: formatStampFull(rec.createdAt),
       target: linkTarget(rec)
@@ -1755,10 +1819,10 @@
       });
       foot.appendChild(jump);
     }
-    if (view.teaching || view.remote) {
+    if (view.tag) {
       const tag = document.createElement("span");
       tag.className = "notif-item-tag";
-      tag.textContent = view.teaching ? "teaching" : "remote";
+      tag.textContent = view.tag;
       foot.appendChild(tag);
     }
     const stamp = document.createElement("span");
@@ -2042,6 +2106,141 @@
   };
   global2.BelJarNotifications = global2.Notifications;
 
+  // js/ui/remote-notices.mjs
+  var g2 = typeof window !== "undefined" ? window : globalThis;
+  var PULL_GAP_MS = 5e3;
+  function versionWords(n) {
+    return n ? "Version " + n : "The version sent";
+  }
+  function noticeRecord(n, nameOf = () => null) {
+    if (!n || n.kind !== "verdict") return null;
+    const name = n.title || nameOf(n.project) || "A project";
+    const listed = !!n.title && (n.level === "checked" || n.level === "types");
+    const where = listed ? " It\u2019s in the Library." : "";
+    let title;
+    let body;
+    let kind;
+    if (n.level === "checked") {
+      title = name + " is Checked";
+      body = versionWords(n.version) + ": Beluga checked types, coverage and termination." + where;
+      kind = "success";
+    } else if (n.level === "types") {
+      title = name + " is Types only";
+      body = versionWords(n.version) + ": " + (n.reason || "something it proves was not checked.") + where;
+      kind = "info";
+    } else {
+      title = "Beluga refused " + name;
+      body = versionWords(n.version) + ": " + (n.reason || "Beluga refused it.");
+      kind = "error";
+    }
+    return {
+      id: "remote-" + n.id,
+      origin: "remote",
+      remoteId: n.id,
+      category: "remote",
+      source: "verifier",
+      kind,
+      title,
+      body,
+      createdAt: n.at,
+      readAt: n.readAt || null
+    };
+  }
+  function startRemoteNotices(opts = {}) {
+    const P = opts.persist || g2.Persist;
+    const store2 = opts.store || g2.Notifications && g2.Notifications.store;
+    const signedIn = opts.signedIn || (() => !!(g2.Account && typeof g2.Account.user === "function" && g2.Account.user()));
+    const now = opts.now || (() => Date.now());
+    if (!P || !store2 || typeof P.notices !== "function") return { pull: () => Promise.resolve(false), stop() {
+    } };
+    const pending = { read: /* @__PURE__ */ new Set(), dismiss: /* @__PURE__ */ new Set() };
+    let last = 0;
+    let running = null;
+    function nameOf(pid) {
+      try {
+        const p = (P.projects ? P.projects() : []).find((x) => x.id === pid);
+        return p ? p.name : null;
+      } catch (_) {
+        return null;
+      }
+    }
+    async function flush() {
+      if (!pending.read.size && !pending.dismiss.size) return true;
+      const o = { read: [...pending.read], dismiss: [...pending.dismiss] };
+      try {
+        const r = await P.markNotices(o);
+        if (!r) return false;
+        for (const id of o.read) pending.read.delete(id);
+        for (const id of o.dismiss) pending.dismiss.delete(id);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+    const off = store2.onRemote(({ read, dismiss: dismiss3 }) => {
+      for (const id of read) pending.read.add(id);
+      for (const id of dismiss3) {
+        pending.dismiss.add(id);
+        pending.read.delete(id);
+      }
+      flush();
+    });
+    async function pullNow() {
+      if (!signedIn()) {
+        store2.applyRemote(null);
+        return false;
+      }
+      await flush();
+      let list;
+      try {
+        list = await P.notices();
+      } catch (_) {
+        return false;
+      }
+      if (!Array.isArray(list)) return false;
+      const recs = list.filter((n) => !pending.dismiss.has(n.id)).map((n) => noticeRecord(n, nameOf)).filter(Boolean).map((r) => pending.read.has(r.remoteId) && !r.readAt ? Object.assign(r, { readAt: now() }) : r);
+      store2.applyRemote(recs);
+      stopFollowingSync();
+      return true;
+    }
+    function pull(force) {
+      if (running) return running;
+      if (!force && now() - last < PULL_GAP_MS) return Promise.resolve(false);
+      last = now();
+      running = pullNow().finally(() => {
+        running = null;
+      });
+      return running;
+    }
+    const onVisible = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") pull(false);
+    };
+    const onAccount = () => pull(true);
+    const listen = typeof g2.addEventListener === "function";
+    if (listen) {
+      g2.addEventListener("beljar:account", onAccount);
+      g2.addEventListener("focus", onVisible);
+    }
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible);
+    let offSync = typeof P.onSyncSummary === "function" ? P.onSyncSummary(() => pull(false)) : null;
+    function stopFollowingSync() {
+      if (typeof offSync === "function") offSync();
+      offSync = null;
+    }
+    return {
+      pull,
+      stop() {
+        off();
+        stopFollowingSync();
+        if (listen) {
+          g2.removeEventListener("beljar:account", onAccount);
+          g2.removeEventListener("focus", onVisible);
+        }
+        if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisible);
+      }
+    };
+  }
+
   // js/frame/frame.mjs
   var global3 = globalThis;
   var teardown2 = [];
@@ -2082,6 +2281,8 @@
     if (global3.Toasts && typeof global3.Toasts.init === "function") global3.Toasts.init();
     if (global3.Notifications && typeof global3.Notifications.init === "function") {
       global3.Notifications.init();
+      const remote = startRemoteNotices();
+      teardown2.push(() => remote.stop());
     }
     track2(document.getElementById("btn-theme"), "click", toggleTheme);
     track2(document.getElementById("btn-settings"), "click", onSettings);

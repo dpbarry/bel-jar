@@ -370,7 +370,9 @@ export async function submitRules({ dean, other }, expect) {
  * Publishing (docs/MARKETPLACE.md §3). `postVerdict(id, verdict)` is the
  * verifier, as each server has it (the queue on D1, a hook in memory).
  */
-export async function publishRules({ dean, other, postVerdict }, expect) {
+export async function publishRules({ dean, other, postVerdict, library }, expect) {
+  // What anyone reads of the Library (docs/LIBRARY.md §6), checked as publishing goes.
+  const listed = async () => (library ? (await library.readLibrary()).filter((e) => e.title === 'SN' || e.title === 'Strong normalization') : []);
   const manifest = (t) => ({ v: 1, name: 'SN', createdAt: 1, files: [{ id: 'f', path: 'a.bel', hash: h(t) }], folders: [], suites: {} });
   const commit = (n) => dean.commit('pub', { id: 'pub-' + n, base: n - 1, manifest: manifest('v' + n), texts: { [h('v' + n)]: 'v' + n } });
   const verdict = (level) => ({ level, label: level === 'checked' ? 'Checked' : level === 'types' ? 'Types only' : 'Failed', reasons: [], runtime: { build: 't' }, at: 1, log: '' });
@@ -385,6 +387,9 @@ export async function publishRules({ dean, other, postVerdict }, expect) {
     && first.latest.version === 1 && first.latest.state === 'waiting',
     `published: a draft, its version sent to be checked, the words as typed and the tags each said once (${JSON.stringify(first)})`);
   expect((await other.listing('pub')) === null, 'nobody else on it sees it yet');
+  if (library) {
+    expect((await listed()).length === 0 && (await library.readListing(first.id)) === null, 'a draft is not in the Library, and its address reads nothing');
+  }
 
   const subs = async () => dean.submissions('pub');
   await postVerdict((await subs())[0].id, verdict('failed'));
@@ -395,17 +400,53 @@ export async function publishRules({ dean, other, postVerdict }, expect) {
   r = await dean.publish('pub', { title: 'SN', summary: 'Better.', tags: [] });
   expect(r.ok && r.listing.id === first.id && r.listing.title === 'SN' && r.listing.latest.version === 2 && r.listing.latest.state === 'waiting',
     'publishing again sends the newer version, under the same listing, with the words as they are now');
-  await postVerdict((await subs())[0].id, verdict('types'));
+  const why = { file: 'a.bel', line: 3, theorem: 'f', words: 'f has no totality declaration, so Beluga does not check that it terminates.' };
+  await postVerdict((await subs())[0].id, Object.assign(verdict('types'), { reasons: [why] }));
   l = await dean.listing('pub');
   expect(l.state === 'listed' && l.shown.version === 2 && l.shown.level === 'types', `Types only lists it, at its level (${JSON.stringify(l.shown)})`);
+  if (library) {
+    const [e] = await listed();
+    expect(e && e.id === first.id && e.title === 'SN' && e.summary === 'Better.' && e.version === 2 && e.verdict.level === 'types' && e.verdict.label === 'Types only'
+      && JSON.stringify(e.files) === '[{"path":"a.bel"}]' && Array.isArray(e.handles) && e.at > 0 && !('reasons' in e.verdict),
+      `listed, the Library has it: its words, the verdict and version it shows, its files by path (${JSON.stringify(e)})`);
+    const one = await library.readListing(first.id);
+    expect(one && one.files.length === 1 && one.files[0].text === 'v2' && one.suites && typeof one.suites === 'object',
+      'and its address reads that version\'s texts');
+    expect(one && JSON.stringify(one.verdict.reasons) === JSON.stringify([why]),
+      'and what Beluga did not check in it, for its page to list (docs/LIBRARY.md §4)');
+  }
 
+  // The verdicts reach the people on the project (docs/MARKETPLACE.md §5), newest first.
+  // (Two verdicts in one millisecond have no order: they are found by version.)
+  const byVersion = (list) => [2, 1].map((v) => list.find((x) => x.version === v));
+  let ns = byVersion(await dean.notices());
+  expect(ns[0] && ns[1] && ns[0].kind === 'verdict' && ns[0].level === 'types' && ns[0].title === 'SN'
+    && ns[0].reason === why.words && ns[0].project === 'pub' && !ns[0].readAt && ns[1].level === 'failed',
+    `each verdict is a notice for its owner: the level, the version, the listing's title, the first reason (${JSON.stringify(ns)})`);
+  expect((await other.notices()).length === 0, 'and none for someone not on the project');
+  expect((await other.markNotices({ read: [ns[0].id], dismiss: [ns[0].id] })).ok, 'another account naming them changes nothing');
+  expect((await dean.notices()).length === 2 && (await dean.notices()).every((x) => !x.readAt), 'they are still there, unread');
+  expect((await dean.markNotices({ read: [ns[0].id] })).ok, 'read on one device');
+  ns = byVersion(await dean.notices());
+  expect(ns[0].readAt > 0 && !ns[1].readAt, 'is read everywhere: the read state is the server’s');
+  expect((await dean.markNotices({ dismiss: [ns[1].id], read: [42, null, 'x'.repeat(80)] })).ok, 'dismissed (and ids that are not ids ignored)');
+  ns = await dean.notices();
+  expect(ns.length === 1 && ns[0].level === 'types', 'is gone from every device');
   expect((await commit(3)).ok && (await dean.publish('pub', { title: 'SN' })).ok, 'a third version, published');
   l = await dean.listing('pub');
   expect(l.state === 'listed' && l.shown.version === 2 && l.latest.version === 3 && l.latest.state === 'waiting',
     'while it waits, the listing goes on showing the last version with a verdict');
+  if (library) {
+    const one = await library.readListing(l.id);
+    expect(one && one.version === 2 && one.files[0].text === 'v2', 'and so does the Library, version 2 while 3 waits');
+    expect((await library.readListing('not-an-id')) === null && (await library.readListing('A'.repeat(22))) === null, 'an address that names no listing reads nothing');
+  }
 
   expect((await dean.unpublish('pub')).ok && (await dean.listing('pub')) === null && (await subs()).length === 3,
     'unpublished: the listing is gone, the verdicts stay as the project\'s history');
+  if (library) {
+    expect((await listed()).length === 0 && (await library.readListing(l.id)) === null, 'and the Library has it no more, at once');
+  }
   r = await dean.remove('pub', { id: 'pub-d', base: 3 });
   expect(r.ok && (await dean.publish('pub', { title: 'SN' })).error === 'deleted', 'a deleted project cannot be published');
 }

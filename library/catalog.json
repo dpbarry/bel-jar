@@ -1,95 +1,503 @@
 {
-  "sections": [
-    {
-      "id": "builtins",
-      "label": "Fundamentals",
-      "staticTree": {
-        "type": "folder",
-        "id": "builtins-root",
-        "name": "",
-        "children": [
-          {
-            "type": "folder",
-            "id": "builtins-core",
-            "name": "Natural Deduction",
-            "children": [
-              {
-                "type": "file",
-                "id": "builtins-nd-first-order",
-                "label": "nd-first-order.bel",
-                "path": "builtins/nd-first-order.bel",
-                "ext": "bel",
-                "description": "Natural deduction signatures including quantifiers"
-              },
-              {
-                "type": "file",
-                "id": "builtins-nd-propositional",
-                "label": "nd-propositional.bel",
-                "path": "builtins/nd-propositional.bel",
-                "ext": "bel",
-                "description": "Natural deduction signatures without quantifiers"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": "examples",
-      "label": "Examples",
-      "dataPath": "examples"
-    },
-    {
-      "id": "case-studies",
-      "label": "Case Studies",
-      "dataPath": "case-studies"
-    }
+  "fundamentals": [
+    "literate-beluga",
+    "arith",
+    "natural-deduction",
+    "bigstep-deterministic",
+    "small-step",
+    "count-var",
+    "cut-elim",
+    "logrel"
   ],
-  "folders": {
-    "examples/arith": "Recursive addition and multiplication on Peano naturals.",
-    "examples/back": "Bidirectional typechecker with even/odd nat subtyping on a small λ-language.",
-    "examples/bigstep-deterministic": "Big-step evaluation for λ-terms; proof that evaluation results are unique.",
-    "examples/cfg": "Coverage-checker stress tests using a free-variable analysis on typed expressions.",
-    "examples/church-rosser": "Church–Rosser for β on untyped λ via parallel reduction (Tait–Martin-Löf). Folder holds several developments; test.cfg loads the parallel-reduction proof chain.",
-    "examples/codatatypes": "Coinductive examples: pi-calculus bisimulation, Howe's method, and a Tofte-style environment semantics.",
-    "examples/compile": "Pfenning's compiler-correctness suite in Elf—SECD/CLS machines, CPS, closure conversion, and de Bruijn compilation.",
-    "examples/copy": "Structurally recursive deep copy of λ-terms; simply-typed and dependently typed variants.",
-    "examples/count-var": "Count variable occurrences in typed terms; illustrates pattern matching when types are refined in branches.",
-    "examples/cpp13": "Type-preserving closure conversion and CPS for a higher-order language.",
-    "examples/cut-elim": "Cut elimination for intuitionistic sequent calculus (Pfenning); Beluga and Elf versions.",
-    "examples/equal": "Soundness and completeness of algorithmic versus declarative equality on λ-terms.",
-    "examples/fol": "Intuitionistic logic: propositional proof search and a first-order Hilbert–natural-deduction translation.",
-    "examples/free-vars": "Decide whether a well-typed expression contains a free variable.",
-    "examples/freshML": "FreshML-style compilation: de Bruijn conversion, CPS, closure conversion, and environment passing.",
-    "examples/higher-order": "Third-order HOAS paths through λ-terms; shown equivalent to a second-order path judgment.",
-    "examples/improve": "Small examples that stress η-conversion and type reconstruction in patterns.",
-    "examples/lincx_mechanization": "LINCX linear logical framework: linear and unrestricted contexts, typing, substitution, and context join.",
-    "examples/literate_beluga": "Literate tutorial proofs from the Beluga docs—beginner through advanced, including POPLmark and normalization.",
-    "examples/logrel": "Logical relations for weak head normalization and algorithmic equality on STLC (Cave & Pientka, LFMTP 2013).",
-    "examples/lp-horn": "Horn-clause intuitionistic logic: canonical and uniform proof search, adapted from Twelf.",
-    "examples/mini-ml": "Mini-ML with substitution-based call-by-value evaluation, type preservation, and value soundness.",
-    "examples/path": "Paths through λ-term structure; agreeing on all paths implies β-conversion.",
-    "examples/polylam": "Normalize simply-typed λ-terms into a value-only representation.",
-    "examples/popl12": "Examples from the POPL 2012 Beluga paper: NbE, closure conversion, lists, and normalization.",
-    "examples/poplmark": "POPLmark challenge 1a: bounded subtype polymorphism (proof-pearl development).",
-    "examples/poplmark-reloaded": "POPLmark Reloaded 1a–2b: strong normalization via accessibility on step-indexed terms.",
-    "examples/poplmark-reloaded+": "Alternate encoding of the POPLmark Reloaded strong-normalization development.",
-    "examples/small-step": "Small-step STLC and System F with preservation and progress; includes a progress proof using inversion.",
-    "examples/tapl": "TAPL-style exercises: arithmetic and boolean evaluation, exceptions, and STLC big- and small-step semantics.",
-    "examples/typed-compilation": "Type-preserving CPS and closure conversion (Twelf POPL tutorial), plus de Bruijn shifting.",
-    "examples/typed-eval": "Type-directed evaluator for booleans, naturals, and let; only well-typed terms run.",
-    "examples/unique": "Uniqueness of typing and of evaluation results in a simply-typed λ-calculus.",
-    "case-studies/classical-processes": "Session types in Beluga (Sano, Kavanagh, Pientka, OOPSLA 2023): linearity, typing, and subject reduction for CP.",
-    "case-studies/harmony-lemma-formalization": "Harmony Lemma for π-calculus (Cecilia & Momigliano, LFMTP 2024): labeled transitions versus structural reduction."
-  },
-  "files": {
-    "builtins/nd-first-order.bel": "Natural deduction signatures including quantifiers",
-    "builtins/nd-propositional.bel": "Natural deduction signatures without quantifiers",
-    "examples/copy/copy-explicit.bel": "dependently typed, fully explicit",
-    "examples/copy/copy-simple-explicit.bel": "simply typed, fully explicit",
-    "examples/copy/copy-simple.bel": "simply typed",
-    "examples/copy/copy.bel": "dependently typed",
-    "examples/count-var/cntvar-2.bel": "same as cntvar.bel with different plus function",
-    "examples/count-var/cntvar-explicit.bel": "fully explicit version"
-  }
+  "records": [
+    {
+      "id": "literate-beluga",
+      "folder": "examples/literate_beluga",
+      "title": "Beluga by example",
+      "summary": "Tutorial proofs from the Beluga documentation, from first definitions to normalization. Each file explains itself as it goes, at three levels: beginner, intermediate and advanced.",
+      "tags": [
+        "tutorial",
+        "normalization",
+        "POPLmark"
+      ],
+      "authors": [
+        "Brigitte Pientka",
+        "Rohan Jacob-Rao",
+        "Matthias Puech"
+      ],
+      "open": "0Beginner/Norm.bel"
+    },
+    {
+      "id": "arith",
+      "folder": "examples/arith",
+      "title": "Peano arithmetic",
+      "summary": "Addition, multiplication and factorial on the natural numbers, each defined by recursion in two ways.",
+      "tags": [
+        "tutorial",
+        "arithmetic"
+      ],
+      "authors": []
+    },
+    {
+      "id": "natural-deduction",
+      "folder": "builtins",
+      "title": "Natural deduction",
+      "summary": "Signatures for intuitionistic natural deduction, propositional and first-order: the rules alone, to build proofs on.",
+      "tags": [
+        "logic"
+      ],
+      "authors": []
+    },
+    {
+      "id": "bigstep-deterministic",
+      "folder": "examples/bigstep-deterministic",
+      "title": "Evaluation is deterministic",
+      "summary": "Big-step evaluation for the λ-calculus, and a proof that its results are unique.",
+      "tags": [
+        "λ-calculus",
+        "semantics"
+      ],
+      "authors": [
+        "Andrew Cave"
+      ],
+      "leaveOut": [
+        "alternate.bel"
+      ]
+    },
+    {
+      "id": "small-step",
+      "folder": "examples/small-step",
+      "title": "Progress and preservation",
+      "summary": "Small-step semantics for the simply typed λ-calculus and for System F, and type safety for both.",
+      "tags": [
+        "STLC",
+        "System F",
+        "type safety"
+      ],
+      "authors": [],
+      "leaveOut": [
+        "system-f-iso.elf",
+        "system-f.elf"
+      ]
+    },
+    {
+      "id": "count-var",
+      "folder": "examples/count-var",
+      "title": "Counting variables",
+      "summary": "Counting the variables in typed terms, where each case of the match learns more about the type.",
+      "tags": [
+        "λ-calculus",
+        "contexts"
+      ],
+      "authors": [
+        "Brigitte Pientka"
+      ],
+      "source": "POPL 2008"
+    },
+    {
+      "id": "cut-elim",
+      "folder": "examples/cut-elim",
+      "title": "Cut elimination",
+      "summary": "Cut is admissible in the intuitionistic sequent calculus, so every proof can be made cut-free.",
+      "tags": [
+        "logic",
+        "sequent calculus"
+      ],
+      "authors": [
+        "Frank Pfenning",
+        "Brigitte Pientka"
+      ],
+      "leaveOut": [
+        "int-admit.elf",
+        "int-elim.bel"
+      ]
+    },
+    {
+      "id": "logrel",
+      "folder": "examples/logrel",
+      "title": "Weak head normalization",
+      "summary": "Logical relations for the simply typed λ-calculus: every well-typed term reaches a weak head normal form, and algorithmic equality is complete. Several variants, with products, under binders and with a closed ideal.",
+      "tags": [
+        "logical relations",
+        "normalization",
+        "STLC"
+      ],
+      "authors": [
+        "Andrew Cave"
+      ],
+      "open": "weak-norm.bel"
+    },
+    {
+      "id": "back",
+      "folder": "examples/back",
+      "title": "Bidirectional type checking",
+      "summary": "A bidirectional type checker for a small λ-language, with even and odd subtypes of the natural numbers.",
+      "tags": [
+        "type checking"
+      ],
+      "authors": []
+    },
+    {
+      "id": "cfg",
+      "folder": "examples/cfg",
+      "title": "Coverage checker tests",
+      "summary": "Tests for Beluga's coverage checker, built on a free-variable analysis of typed expressions and split across suites.",
+      "tags": [
+        "coverage"
+      ],
+      "authors": []
+    },
+    {
+      "id": "church-rosser",
+      "folder": "examples/church-rosser",
+      "title": "Church–Rosser",
+      "summary": "β-reduction in the untyped λ-calculus is confluent, proved through parallel reduction after Tait and Martin-Löf. Several developments of the proof.",
+      "tags": [
+        "λ-calculus",
+        "confluence"
+      ],
+      "authors": [
+        "Frank Pfenning",
+        "Brigitte Pientka"
+      ],
+      "open": "par-cr.bel",
+      "leaveOut": [
+        "equiv.elf",
+        "ord-cr.elf",
+        "ord-lemmas.elf",
+        "par-cr-crec-1.bel",
+        "par-cr.elf",
+        "par-lemmas.elf",
+        "par-red.bel"
+      ]
+    },
+    {
+      "id": "codatatypes",
+      "folder": "examples/codatatypes",
+      "title": "Coinduction",
+      "summary": "Coinductive proofs: bisimulation for the π-calculus after Abella's, Howe's method, and an environment semantics in the style of Tofte.",
+      "tags": [
+        "coinduction",
+        "process calculi"
+      ],
+      "authors": []
+    },
+    {
+      "id": "compile",
+      "folder": "examples/compile",
+      "title": "Compiler correctness",
+      "summary": "Pfenning's compiler-correctness suite after Hannan and Pfenning: the CLS and CPM machines, conversion to continuation-passing style, and de Bruijn compilation.",
+      "tags": [
+        "compilation",
+        "semantics"
+      ],
+      "authors": [
+        "Frank Pfenning",
+        "Brigitte Pientka"
+      ],
+      "leaveOut": [
+        "cls/cls-complete.elf",
+        "cls/cls-sound.elf",
+        "cls/complete-1.bel",
+        "cls/trans2.elf",
+        "cpm/ceval-complete.elf",
+        "cpm/ceval-sound.elf",
+        "cpm/proof-equiv.elf",
+        "cpm/theorems.elf",
+        "debruijn/map-eval.elf",
+        "debruijn/val-lemmas.elf",
+        "debruijn1/map-eval.elf"
+      ]
+    },
+    {
+      "id": "copy",
+      "folder": "examples/copy",
+      "title": "Copying terms",
+      "summary": "A structurally recursive copy of λ-terms, simply typed and dependently typed, each also written fully explicit.",
+      "tags": [
+        "λ-calculus",
+        "tutorial"
+      ],
+      "authors": []
+    },
+    {
+      "id": "cpp13",
+      "folder": "examples/cpp13",
+      "title": "Closure conversion and CPS",
+      "summary": "Type-preserving closure conversion, hoisting and conversion to continuation-passing style for a simply typed language.",
+      "tags": [
+        "compilation"
+      ],
+      "authors": [
+        "Olivier Savary Belanger"
+      ],
+      "source": "CPP 2013"
+    },
+    {
+      "id": "equal",
+      "folder": "examples/equal",
+      "title": "Algorithmic equality",
+      "summary": "Algorithmic and declarative equality on λ-terms agree: soundness and completeness, with the context relation encoded in several ways.",
+      "tags": [
+        "equality",
+        "λ-calculus",
+        "contexts"
+      ],
+      "authors": [
+        "Brigitte Pientka"
+      ]
+    },
+    {
+      "id": "fol",
+      "folder": "examples/fol",
+      "title": "Hilbert and natural deduction",
+      "summary": "Natural deduction proofs translated to Hilbert-style proofs for first-order intuitionistic logic, by way of the deduction theorem, and small propositional proofs beside them.",
+      "tags": [
+        "logic"
+      ],
+      "authors": [
+        "Frank Pfenning",
+        "Brigitte Pientka"
+      ]
+    },
+    {
+      "id": "free-vars",
+      "folder": "examples/free-vars",
+      "title": "Free variables",
+      "summary": "Deciding whether a well-typed expression has a free variable.",
+      "tags": [
+        "contexts"
+      ],
+      "authors": []
+    },
+    {
+      "id": "freshml",
+      "folder": "examples/freshML",
+      "title": "Program transformations",
+      "summary": "De Bruijn conversion, continuation-passing style, closure conversion and environment passing, after examples written for FreshML.",
+      "tags": [
+        "compilation"
+      ],
+      "authors": [
+        "Brigitte Pientka",
+        "Frank Pfenning"
+      ]
+    },
+    {
+      "id": "higher-order",
+      "folder": "examples/higher-order",
+      "title": "Third-order paths",
+      "summary": "Paths through λ-terms encoded at third order, and shown equivalent to a second-order path judgment.",
+      "tags": [
+        "λ-calculus"
+      ],
+      "authors": [
+        "Andrew Cave",
+        "Brigitte Pientka"
+      ]
+    },
+    {
+      "id": "improve",
+      "folder": "examples/improve",
+      "title": "η-conversion and reconstruction",
+      "summary": "Two small files that test η-conversion and type reconstruction in patterns.",
+      "tags": [
+        "reconstruction"
+      ],
+      "authors": []
+    },
+    {
+      "id": "lincx",
+      "folder": "examples/lincx_mechanization",
+      "title": "LINCX",
+      "summary": "A linear logical framework: linear and unrestricted contexts, typing, substitution and context join.",
+      "tags": [
+        "linear logic",
+        "logical frameworks"
+      ],
+      "authors": []
+    },
+    {
+      "id": "lp-horn",
+      "folder": "examples/lp-horn",
+      "title": "Uniform proofs",
+      "summary": "Canonical and uniform proof search for Horn-clause intuitionistic logic, sound and complete, adapted from Twelf.",
+      "tags": [
+        "logic",
+        "proof search"
+      ],
+      "authors": [
+        "Frank Pfenning",
+        "Brigitte Pientka"
+      ],
+      "leaveOut": [
+        "uni-complete.bel",
+        "uni-sound.bel"
+      ]
+    },
+    {
+      "id": "mini-ml",
+      "folder": "examples/mini-ml",
+      "title": "Mini-ML",
+      "summary": "Mini-ML with call-by-value evaluation by substitution, type preservation, and value soundness.",
+      "tags": [
+        "type safety",
+        "semantics"
+      ],
+      "authors": [
+        "Brigitte Pientka"
+      ]
+    },
+    {
+      "id": "path",
+      "folder": "examples/path",
+      "title": "Paths and β-conversion",
+      "summary": "Paths through the structure of λ-terms: two terms that agree on every path are β-convertible.",
+      "tags": [
+        "λ-calculus"
+      ],
+      "authors": []
+    },
+    {
+      "id": "polylam",
+      "folder": "examples/polylam",
+      "title": "Value-only terms",
+      "summary": "Simply typed λ-terms put into a representation with values only.",
+      "tags": [
+        "normalization",
+        "STLC"
+      ],
+      "authors": []
+    },
+    {
+      "id": "popl12",
+      "folder": "examples/popl12",
+      "title": "Programming with binders",
+      "summary": "Examples from the POPL 2012 paper on programming with binders and indexed types: normalization by evaluation, closure conversion and lists.",
+      "tags": [
+        "normalization",
+        "compilation"
+      ],
+      "authors": [
+        "Brigitte Pientka"
+      ],
+      "source": "POPL 2012"
+    },
+    {
+      "id": "poplmark",
+      "folder": "examples/poplmark",
+      "title": "POPLmark 1a",
+      "summary": "Bounded subtype polymorphism: transitivity and narrowing for F<:, the first part of the POPLmark challenge.",
+      "tags": [
+        "POPLmark",
+        "System F"
+      ],
+      "authors": [
+        "Brigitte Pientka"
+      ]
+    },
+    {
+      "id": "poplmark-reloaded",
+      "folder": "examples/poplmark-reloaded",
+      "title": "POPLmark Reloaded",
+      "summary": "Strong normalization for the simply typed λ-calculus, defined by accessibility: challenges 1a to 2b of POPLmark Reloaded.",
+      "tags": [
+        "POPLmark",
+        "normalization",
+        "logical relations"
+      ],
+      "authors": []
+    },
+    {
+      "id": "poplmark-reloaded-sums",
+      "folder": "examples/poplmark-reloaded+",
+      "title": "POPLmark Reloaded with sums",
+      "summary": "The POPLmark Reloaded development extended with disjoint sums.",
+      "tags": [
+        "POPLmark",
+        "normalization",
+        "logical relations"
+      ],
+      "authors": []
+    },
+    {
+      "id": "tapl",
+      "folder": "examples/tapl",
+      "title": "Types and Programming Languages",
+      "summary": "Exercises after Pierce's book: arithmetic and boolean expressions, exceptions, and the simply typed λ-calculus in big-step and small-step style.",
+      "tags": [
+        "semantics",
+        "STLC",
+        "tutorial"
+      ],
+      "authors": [],
+      "leaveOut": [
+        "ch3/eval.bel"
+      ]
+    },
+    {
+      "id": "typed-compilation",
+      "folder": "examples/typed-compilation",
+      "title": "Type-preserving compilation",
+      "summary": "Type-preserving conversion to continuation-passing style and closure conversion after the Twelf POPL tutorial, with de Bruijn shifting.",
+      "tags": [
+        "compilation"
+      ],
+      "authors": [
+        "Brigitte Pientka"
+      ]
+    },
+    {
+      "id": "typed-eval",
+      "folder": "examples/typed-eval",
+      "title": "Typed evaluation",
+      "summary": "An evaluator for booleans, naturals and let, indexed by types so that only well-typed terms run.",
+      "tags": [
+        "semantics"
+      ],
+      "authors": [
+        "Brigitte Pientka"
+      ]
+    },
+    {
+      "id": "unique",
+      "folder": "examples/unique",
+      "title": "Uniqueness of typing",
+      "summary": "In the simply typed λ-calculus a term has at most one type, and evaluation has at most one result.",
+      "tags": [
+        "STLC"
+      ],
+      "authors": []
+    },
+    {
+      "id": "classical-processes",
+      "folder": "case-studies/classical-processes",
+      "title": "Session types",
+      "summary": "Mechanizing session types with a structural view: linearity, typing and type preservation for Wadler's Classical Processes.",
+      "tags": [
+        "process calculi",
+        "linear logic"
+      ],
+      "authors": [
+        "Chuta Sano",
+        "Ryan Kavanagh",
+        "Brigitte Pientka"
+      ],
+      "source": "OOPSLA 2023"
+    },
+    {
+      "id": "harmony",
+      "folder": "case-studies/harmony-lemma-formalization",
+      "title": "The harmony lemma for the π-calculus",
+      "summary": "The labelled transitions and the reductions of the π-calculus agree, a solution to the second challenge of the Concurrent Calculi Formalisation Benchmark.",
+      "tags": [
+        "process calculi"
+      ],
+      "authors": [
+        "Gabriele Cecilia",
+        "Alberto Momigliano"
+      ],
+      "source": "LFMTP 2024"
+    }
+  ]
 }

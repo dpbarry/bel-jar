@@ -1,6 +1,9 @@
 // Notification store — pure model + adapters. UI lives in notifications.mjs;
 // what a card SHOWS is decided in notification-view.mjs.
-// Cloud later = new adapter + inbound emit({ origin: 'remote' }); no schema break.
+// Notices the server makes (docs/MARKETPLACE.md §5) are records with
+// origin 'remote' and their server id in `remoteId`: `applyRemote` takes the
+// server's list as it is, and what is read or dismissed here goes back through
+// `onRemote` (js/ui/remote-notices.mjs), so it follows the person everywhere.
 
 export const SCHEMA_VERSION = 1;
 export const DEFAULT_CAP = 100;
@@ -132,6 +135,7 @@ export function createNotificationStore(opts) {
   const cap = Number.isFinite(o.cap) && o.cap > 0 ? o.cap : DEFAULT_CAP;
   const adapter = o.adapter || createMemoryAdapter();
   const listeners = new Set();
+  const remoteSinks = new Set();
 
   let items = [];
   try {
@@ -215,20 +219,35 @@ export function createNotificationStore(opts) {
     return rec;
   }
 
+  /** What happened here to notices the server made: { read: [remoteId], dismiss: [remoteId] }. */
+  function tellRemote(read, gone) {
+    const r = read.filter((x) => x && x.origin === 'remote' && x.remoteId).map((x) => x.remoteId);
+    const d = gone.filter((x) => x && x.origin === 'remote' && x.remoteId).map((x) => x.remoteId);
+    if (!r.length && !d.length) return;
+    for (const fn of remoteSinks) {
+      try {
+        fn({ read: r, dismiss: d });
+      } catch (_) {}
+    }
+  }
+
   function dismiss(id) {
     const idx = items.findIndex((r) => r.id === id);
     if (idx < 0) return false;
-    items.splice(idx, 1);
+    const [gone] = items.splice(idx, 1);
     persist();
     notify();
+    tellRemote([], [gone]);
     return true;
   }
 
   function clear() {
     if (items.length === 0) return;
+    const gone = items;
     items = [];
     persist();
     notify();
+    tellRemote([], gone);
   }
 
   function markRead(id) {
@@ -237,23 +256,75 @@ export function createNotificationStore(opts) {
     rec.readAt = Date.now();
     persist();
     notify();
+    tellRemote([rec], []);
     return true;
   }
 
   function markAllRead() {
     const now = Date.now();
-    let changed = false;
+    const read = [];
     for (const r of items) {
       if (!r.readAt) {
         r.readAt = now;
-        changed = true;
+        read.push(r);
       }
     }
-    if (changed) {
+    if (read.length) {
       persist();
       notify();
+      tellRemote(read, []);
     }
-    return changed;
+    return read.length > 0;
+  }
+
+  /**
+   * The server's notices as they are now (`inputs`, records with origin
+   * 'remote' and a remoteId): a new one is added, one read on another device
+   * is read here, and one the server no longer has (dismissed elsewhere) goes.
+   * Nothing is sent back for what this does. `null` (signed out) drops them all.
+   */
+  function applyRemote(inputs) {
+    const fresh = (inputs || []).map(normalizeRecord).filter((r) => r && r.origin === 'remote' && r.remoteId);
+    const byRemote = new Map(fresh.map((r) => [r.remoteId, r]));
+    let changed = false;
+    const kept = [];
+    for (const r of items) {
+      if (r.origin !== 'remote') {
+        kept.push(r);
+        continue;
+      }
+      const there = inputs ? byRemote.get(r.remoteId) : null;
+      if (!there) {
+        changed = true;
+        continue;
+      }
+      byRemote.delete(r.remoteId);
+      if (there.readAt && !r.readAt) {
+        r.readAt = there.readAt;
+        changed = true;
+      }
+      if (there.title !== r.title || there.body !== r.body) {
+        r.title = there.title;
+        r.body = there.body;
+        changed = true;
+      }
+      kept.push(r);
+    }
+    for (const r of byRemote.values()) {
+      kept.push(r);
+      changed = true;
+    }
+    if (!changed) return false;
+    items = prune(kept, cap);
+    persist();
+    notify();
+    return true;
+  }
+
+  function onRemote(fn) {
+    if (typeof fn !== 'function') return () => {};
+    remoteSinks.add(fn);
+    return () => remoteSinks.delete(fn);
   }
 
   function subscribe(fn) {
@@ -272,6 +343,8 @@ export function createNotificationStore(opts) {
     clear,
     markRead,
     markAllRead,
+    applyRemote,
+    onRemote,
     count,
     unreadCount,
     subscribe,

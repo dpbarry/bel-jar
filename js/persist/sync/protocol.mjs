@@ -75,6 +75,11 @@
  *        error: 'not-found', 'forbidden' (not the owner), 'deleted', 'bad-title', 'bad-summary', 'bad-tags'
  *   unpublish(pid)                 { ok: true }  the listing is gone (the owner's only)
  *   listing(pid)                   listingView (below) | null
+ * Notices the server makes (docs/MARKETPLACE.md §5): a verdict reaches everyone
+ * on the project when the verifier posts it, signed in or not.
+ *   notices()                      [noticeView]  the account's, newest first, up to NOTICE_LIMIT
+ *   markNotices({ read, dismiss }) { ok: true }  ids read, ids dismissed (gone from every device);
+ *        another account's ids, or ids never made, change nothing
  * Another account's project answers [] and null, as if it did not exist.
  * A transport that cannot reach the server throws; that is never an answer.
  *
@@ -94,7 +99,7 @@ export const MANIFEST_VERSION = 1;
 export const TRANSPORT_METHODS = Object.freeze(['heads', 'head', 'blobs', 'missing', 'putBlobs', 'commit', 'remove',
   'settings', 'commitSettings', 'versions', 'version', 'shares', 'share', 'unshare',
   'members', 'invite', 'uninvite', 'leave', 'inviteLink', 'revokeInviteLink', 'join', 'handOver',
-  'submit', 'submissions', 'publish', 'unpublish', 'listing']);
+  'submit', 'submissions', 'publish', 'unpublish', 'listing', 'notices', 'markNotices']);
 
 /**
  * What one account may hold (plan v6 c10): projects that are not deleted, and
@@ -215,6 +220,77 @@ export function listingView(row, subs) {
     createdAt: row.createdAt, updatedAt: row.updatedAt,
     state: shown ? 'listed' : 'draft', shown: brief(shown), latest: brief(latest),
   };
+}
+
+/** Notices an account keeps, newest first; older ones go as new ones come (docs/MARKETPLACE.md §5). */
+export const NOTICE_LIMIT = 100;
+
+/**
+ * What a verdict's notice holds: the facts the bell says it from, and nothing
+ * else (the words are the page's, js/ui/remote-notices.mjs). `title` is the
+ * listing's when the project is published; `reason`, the verdict's first.
+ */
+export function verdictFacts({ version, verdict, title }) {
+  const first = (verdict && Array.isArray(verdict.reasons) ? verdict.reasons : []).find((r) => r && typeof r.words === 'string');
+  return {
+    kind: 'verdict',
+    version: Number(version) || 0,
+    level: verdict.level,
+    label: verdict.label,
+    title: typeof title === 'string' && title ? title : null,
+    reason: first ? first.words.slice(0, 300) : null,
+  };
+}
+
+/** A notice as `notices` lists it. */
+export function noticeView({ id, project, facts, createdAt, readAt }) {
+  return { id, project, ...facts, at: Number(createdAt) || 0, readAt: readAt ? Number(readAt) : null };
+}
+
+/** The ids a markNotices names, as strings: at most NOTICE_LIMIT of each. */
+export function noticeIds(o, which) {
+  const list = o && Array.isArray(o[which]) ? o[which] : [];
+  return [...new Set(list.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 64))].slice(0, NOTICE_LIMIT);
+}
+
+/** How many listed projects the Library is sent at most, newest first (docs/LIBRARY.md §6). */
+export const LIBRARY_LIMIT = 500;
+
+/**
+ * A listed project as the Library shows it, to anyone (docs/LIBRARY.md §6):
+ * what its owner wrote, who is on it (GitHub handles, the owner first), the
+ * verdict of the version it shows and that version's files. Null for a
+ * listing with no listed version, or whose version is gone.
+ *
+ * Without `texts` (the list): each file's path. With them (one listing read):
+ * each file's text too, its suites, and the verdict's reasons (what Beluga did
+ * not check, which the record's page lists: docs/LIBRARY.md §4); null when a
+ * text is missing.
+ */
+export function libraryEntry({ row, shown, handles, manifest }, texts) {
+  if (!row || !shown || !manifest || !Array.isArray(manifest.files)) return null;
+  const files = [];
+  for (const f of manifest.files) {
+    if (!texts) {
+      files.push({ path: f.path });
+      continue;
+    }
+    if (typeof texts[f.hash] !== 'string') return null;
+    files.push({ path: f.path, text: texts[f.hash] });
+  }
+  const out = {
+    id: row.id, title: row.title, summary: row.summary, tags: (row.tags || []).slice(),
+    handles: (handles || []).filter(Boolean),
+    verdict: { level: shown.level, label: shown.label },
+    version: shown.version,
+    at: Number(shown.checkedAt) || Number(row.createdAt) || 0,
+    files,
+  };
+  if (texts) {
+    out.suites = JSON.parse(JSON.stringify(manifest.suites || {}));
+    out.verdict.reasons = (shown.reasons || []).map((r) => ({ file: r.file, line: r.line, theorem: r.theorem, words: r.words }));
+  }
+  return out;
 }
 
 /** People on one project, the owner included (docs/PERSIST.md §5.13): a bug cannot invite a school. */

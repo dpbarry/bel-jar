@@ -146,7 +146,7 @@ const global = globalThis;
     { mode: 'search', title: 'Search project', detail: 'Find text across files', prefix: '%', commandId: 'edit.search-project' },
     { mode: 'line', title: 'Go to line', detail: 'Jump to line[:column]', prefix: ':' },
     { mode: 'problems', title: 'Problems', detail: 'Errors & warnings', prefix: '!' },
-    { mode: 'library', title: 'Library', detail: 'Browse library samples', prefix: '/' },
+    { mode: 'library', title: 'Library', detail: 'Go to a record in the library', prefix: '/' },
     { mode: 'help', title: 'Help', detail: 'This mode list', prefix: '?' },
   ];
 
@@ -157,7 +157,7 @@ const global = globalThis;
     search: { label: 'Search', placeholder: 'Search project text…' },
     line: { label: 'Line', placeholder: 'Line number, or line:column…' },
     problems: { label: 'Problems', placeholder: 'Filter errors & warnings…' },
-    library: { label: 'Library', placeholder: 'Search library samples…' },
+    library: { label: 'Library', placeholder: 'Go to a record in the library…' },
     help: { label: 'Help', placeholder: 'Filter modes…' },
   };
 
@@ -550,7 +550,7 @@ const global = globalThis;
     }
     if (parsed.mode === 'problems') return 'No problems in the project';
     if (parsed.mode === 'library') {
-      return parsed.query ? 'No matching library samples' : 'Type to search the library…';
+      return parsed.query ? 'Nothing in the library matches' : 'Type to search the library…';
     }
     if (parsed.mode === 'help') return 'No matching modes';
     return 'No matching results';

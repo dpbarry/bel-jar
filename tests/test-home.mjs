@@ -143,9 +143,18 @@ expect(findsByTyping('t') && findsByTyping('T') && findsByTyping('7') && findsBy
   const SHARED = new Set([
     'workspace/project-source.mjs', 'workspace/import-project.mjs', 'workspace/float-placement.mjs',
     'editor-src/project-paths.mjs', 'editor-src/semantic/development.mjs',
+    // The Library is a view of home (docs/LIBRARY.md §3): its records and how they are drawn,
+    // the same modules the editor's window uses. Its parser comes later, in js/library-code.js.
+    'library/records.mjs', 'library/catalogue-view.mjs', 'library/record-view.mjs', 'library/library-icons.mjs',
+    'library/code-loader.mjs', 'library/code-lines.mjs', 'library/file-tree.mjs', 'library/library-menu.mjs',
+    // What a record's page says Beluga checked: words only, no parser (docs/LIBRARY.md §4).
+    'verify/checks.mjs',
   ]);
   const strays = [...seen].filter((m) => FORBIDDEN.test(m) && !SHARED.has(m));
   expect(strays.length === 0, `home imports nothing of the editor: ${strays.join(', ')}`);
+  expect(!seen.has('library/library-panel.mjs') && !seen.has('library/library-window.mjs') && !seen.has('library/library-page-code.mjs')
+    && !seen.has('share/share-render.mjs'),
+    'of the Library, not the editor panel or window, nor the parser (loaded when a record is first shown)');
   expect(!seen.has('shell.mjs') && !seen.has('persist/tab-guard.mjs') && !seen.has('persist/install-edit-history.mjs'),
     'nor what only an open document needs (the tab guard, the edit history)');
   expect(seen.has('ui/command-palette.mjs') && seen.has('ui/keybindings.mjs') && seen.has('commands/shared-commands.mjs')
@@ -161,8 +170,11 @@ expect(findsByTyping('t') && findsByTyping('T') && findsByTyping('7') && findsBy
   // Held at the size it ships with. 560 KB until the sign-in coachmark joined home (2026-10-08);
   // 580 KB until Share… and Open in BelJar's copy joined it (2026-11-01, 590 KB then);
   // 600 KB until People on a project, the invite link and Leave joined it (2026-11-12, 611 KB then);
-  // 625 KB until Publish… and the circle that explains it joined it (2026-11-12, 629 KB then).
-  expect(built.length < 640 * 1024, `home's script is under 640 KB (${Math.round(built.length / 1024)} KB; the editor's is ${Math.round(editor / 1024)} KB)`);
+  // 625 KB until Publish… and the circle that explains it joined it (2026-11-12, 629 KB then);
+  // 640 KB until the Library became home's second view (2026-11-13, 674 KB then);
+  // 685 KB until a record's files became a tree with menus, and its page said what Beluga checked (2026-11-13, 688 KB then);
+  // 695 KB until verdicts reached the bell from the server and a record's tags and people led into the catalogue (2026-11-13, 696 KB then).
+  expect(built.length < 705 * 1024, `home's script is under 705 KB (${Math.round(built.length / 1024)} KB; the editor's is ${Math.round(editor / 1024)} KB)`);
   // A fifth until Publish… joined home (20.1% then). The KB ceiling above is the tight guard;
   // this one only says home never carries the editor.
   expect(built.length < editor / 4, 'and under a quarter of the editor\'s');
@@ -170,7 +182,10 @@ expect(findsByTyping('t') && findsByTyping('T') && findsByTyping('7') && findsBy
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-  expect(scripts.join() === 'js/boot/early-boot.js,js/boot/error-hook.js,js/home.js', `home's document loads its three scripts and no more (${scripts.join(', ')})`);
+  // From the root: home is also served at /library/<id> (docs/LIBRARY.md), where a relative name would land under it.
+  expect(scripts.join() === '/js/boot/early-boot.js,/js/boot/error-hook.js,/js/home.js', `home's document loads its three scripts and no more, named from the root (${scripts.join(', ')})`);
+  const links = [...html.matchAll(/<link [^>]*href="([^"#]+)"/g)].map((m) => m[1]);
+  expect(links.length >= 3 && links.every((h) => /^(\/|https?:)/.test(h)), `and its styles and icon from the root too (${links.join(', ')})`);
   // The deployed-hosts script comes before early boot, which may send the page on and needs the address forms.
   expect(html.indexOf('window.BELJAR_DEPLOYED') > 0 && html.indexOf('window.BELJAR_DEPLOYED') < html.indexOf('js/boot/early-boot.js'),
     'home knows whether it is deployed before early boot runs');

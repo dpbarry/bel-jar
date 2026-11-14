@@ -2407,7 +2407,6 @@
     var backgroundRunItems = deps.backgroundRunItems;
     var resolveAndApplyMove = deps.resolveAndApplyMove;
     var afterSuiteEdit = deps.afterSuiteEdit;
-    var applyFileReplacement = deps.applyFileReplacement;
     var executeUploadPlan = deps.executeUploadPlan;
     var exportLibraryAsNewProject = deps.exportLibraryAsNewProject;
     var projectTreeEmpty = deps.projectTreeEmpty;
@@ -2641,20 +2640,13 @@
       libraryController = Library.init({
         container: treeEl,
         searchEl,
-        listFiles: () => Persist.listFiles(),
-        getActiveCfgForDir: activeCfgForDir,
-        listActiveSuites: () => LibrarySuites.listActiveSuites({
-          listFiles: () => Persist.listFiles(),
-          getActiveCfgsForDir: activeCfgsForDir,
-          getActiveCfgForDir: activeCfgForDir
-        }),
-        getActiveFileId: () => getPersist() ? getPersist().getCurrentFileId() : Persist.getActiveFileId(),
-        getEditor: () => getEditor(),
-        applyTip: (el, tip) => setTip(el, tip, { ariaLabel: false }),
         showToast,
         afterSuiteEdit,
-        applyFileReplacement: (id, text) => applyFileReplacement(id, text),
         applyUploadPlan: (plan) => executeUploadPlan(plan, { openTabs: false }),
+        // A file or folder of a record on its own (docs/LIBRARY.md §5): beside the open file, into a suite, into the open file.
+        getActiveFileId: () => getPersist() ? getPersist().getCurrentFileId() : Persist.getActiveFileId(),
+        getEditor: () => getEditor(),
+        activeCfgsForDir: (dir) => activeCfgsForDir(dir),
         onProjectChanged: ({ modifiedActive } = {}) => {
           renderTabs();
           renderExplorerTree();
@@ -5383,11 +5375,13 @@ ${doc.documentElement.outerHTML}`;
   var PRIVACY_ANY = /(?:^|\/)privacy(?:\.html)?\/?$/;
   var SHARE_PATH = /(?:^|\/)s\/([^/]*)\/?$/;
   var SHARE_PAGE = /(?:^|\/)share(?:\.html)?\/?$/;
+  var LIBRARY_PATH = /(?:^|\/)library(?:\/([^/.]*))?\/?$/;
+  var RECORD_ID = /^(?:[a-z0-9][a-z0-9-]{0,47}|[A-Za-z0-9_-]{22})$/;
   var SHARE_ID = /^[A-Za-z0-9_-]{22}$/;
   function short() {
     if (g4.BELJAR_DEPLOYED) return true;
     const path = g4.location && typeof g4.location.pathname === "string" ? g4.location.pathname : "";
-    return EDIT_SHORT.test(path) || SHARE_PATH.test(path);
+    return EDIT_SHORT.test(path) || SHARE_PATH.test(path) || LIBRARY_PATH.test(path);
   }
   function query(pairs) {
     const parts = [];
@@ -5424,6 +5418,15 @@ ${doc.documentElement.outerHTML}`;
       return rel;
     }
   }
+  function libraryUrl(id, absolute) {
+    const rel = short() ? "/library" + (id ? "/" + encodeURIComponent(id) : "") : "index.html?library" + (id ? "=" + encodeURIComponent(id) : "");
+    if (!absolute) return rel;
+    try {
+      return new URL(rel, g4.location && g4.location.href ? g4.location.href : "https://beljar.deanbarry.com/").href;
+    } catch (_) {
+      return rel;
+    }
+  }
   function joinUrl(id, absolute) {
     const rel = short() ? "/j/" + encodeURIComponent(id) : "index.html" + query([["join", id]]);
     if (!absolute) return rel;
@@ -5442,6 +5445,8 @@ ${doc.documentElement.outerHTML}`;
     const p = String(loc && loc.pathname || "");
     if (EDIT_ANY.test(p)) return "edit";
     if (SHARE_PATH.test(p) || SHARE_PAGE.test(p)) return "share";
+    if (LIBRARY_PATH.test(p)) return "library";
+    if (!EDIT_ANY.test(p) && !PRIVACY_ANY.test(p) && hasParam(loc, "library")) return "library";
     return PRIVACY_ANY.test(p) ? "privacy" : "home";
   }
   function projectParam(loc, name) {
@@ -5461,6 +5466,9 @@ ${doc.documentElement.outerHTML}`;
   }
   function projectOf(loc) {
     return pageOf(loc) === "edit" ? projectParam(loc, "p") : null;
+  }
+  function hasParam(loc, name) {
+    return String(loc && loc.search || "").replace(/^\?/, "").split("&").some((pair) => pair === name || pair.startsWith(name + "="));
   }
   function param(loc, name) {
     for (const pair of String(loc && loc.search || "").replace(/^\?/, "").split("&")) {
@@ -5486,6 +5494,19 @@ ${doc.documentElement.outerHTML}`;
       }
     }
     return id && SHARE_ID.test(id) ? id : null;
+  }
+  function recordOf(loc) {
+    if (pageOf(loc) !== "library") return null;
+    const m = LIBRARY_PATH.exec(String(loc.pathname || ""));
+    let id = m && m[1] ? m[1] : param(loc, "library");
+    if (m && m[1]) {
+      try {
+        id = decodeURIComponent(id);
+      } catch (_) {
+        return null;
+      }
+    }
+    return id && RECORD_ID.test(id) ? id : null;
   }
   function copyOf(loc) {
     if (pageOf(loc) !== "home") return null;
@@ -5515,7 +5536,14 @@ ${doc.documentElement.outerHTML}`;
     const h = g4.history;
     const l = g4.location;
     if (!h || !l || typeof h.replaceState !== "function") return false;
-    h.replaceState(h.state, "", url + String(l.hash || ""));
+    const u = String(url);
+    h.replaceState(h.state, "", u.includes("#") ? u : u + String(l.hash || ""));
+    return true;
+  }
+  function show(url) {
+    const h = g4.history;
+    if (!h || typeof h.pushState !== "function") return false;
+    h.pushState(null, "", url);
     return true;
   }
   function nameProject(pid) {
@@ -5526,6 +5554,7 @@ ${doc.documentElement.outerHTML}`;
   var Routes = {
     PROJECT_ID,
     SHARE_ID,
+    RECORD_ID,
     ISSUES_URL,
     CONTACT_URL,
     homeUrl,
@@ -5533,6 +5562,7 @@ ${doc.documentElement.outerHTML}`;
     privacyUrl,
     shareUrl,
     joinUrl,
+    libraryUrl,
     signInUrl,
     pageOf,
     projectOf,
@@ -5540,7 +5570,9 @@ ${doc.documentElement.outerHTML}`;
     shareOf,
     copyOf,
     joinOf,
+    recordOf,
     go,
+    show,
     settle,
     nameProject,
     reportIssue
@@ -6521,7 +6553,7 @@ ${doc.documentElement.outerHTML}`;
         onOpenChange: (open) => {
           if (!open) {
             const lib = getLibraryController();
-            if (lib && typeof lib.collapseFolders === "function") lib.collapseFolders();
+            if (lib && typeof lib.reset === "function") lib.reset();
           }
         }
       },

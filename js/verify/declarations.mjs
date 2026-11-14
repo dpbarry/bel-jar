@@ -75,3 +75,8 @@ export function theoremsOf(tree, src) {
   }
   return out;
 }
+
+/** How many functions of a Beluga file Beluga is asked about: every rec and proof not under --not (js/verify/checks.mjs). */
+export function functionCount(tree, src) {
+  return theoremsOf(tree, src).filter((t) => !t.skipped).length;
+}

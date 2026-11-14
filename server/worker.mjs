@@ -17,6 +17,9 @@
  *   GET /api/share/<id>   what a link shows   →   200 { ... } | 404 | 413
  *   GET /s/<id>           the reading page (share.html) that asks it
  *   GET /j/<id>           an invite link (§5.13): to home, which joins and opens the project
+ *   GET /api/library      every listed project (docs/LIBRARY.md §6)   →   200 [ ... ]
+ *   GET /api/library/<id> one, with its files                         →   200 { ... } | 404 | 413
+ *   GET /library[/<id>]   the Library: home's document, which reads the address
  *
  * Neither is cached (a revoked link is dead on the next load) and neither is
  * to be indexed.
@@ -55,6 +58,41 @@ export async function handleShareRead(request, env, id) {
   } catch (err) {
     console.error('share', err && err.stack || err);
     return json({ error: 'server' }, 500, NOINDEX);
+  }
+}
+
+/**
+ * GET /library and /library/<id>: the Library, a view of home (docs/LIBRARY.md):
+ * home's document, which reads the address and shows the Library or a record.
+ * The folder /library/ holds the records' files (records.json, data/); those
+ * are files, and the static site serves them.
+ */
+export async function libraryPage(request, env) {
+  if (!env.ASSETS) return new Response('Not found', { status: 404 });
+  const res = await env.ASSETS.fetch(new Request(new URL('/', request.url), { method: 'GET', headers: request.headers }));
+  return new Response(res.body, res);
+}
+
+/** The Library's addresses: /library, and one segment under it that names no file. */
+export const LIBRARY_PATH = /^\/library(?:\/(?!data\/?$)[^/.]+)?\/?$/;
+
+/**
+ * GET /api/library: every listed project, as the Library lists them; GET
+ * /api/library/<id>: one, with the files of the version it shows (docs/LIBRARY.md §6).
+ * To anyone, never kept: Unpublish takes a project out at once.
+ */
+export async function handleLibraryRead(request, env, id) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: 'method' }, 405);
+  try {
+    const store = createSyncStore({ db: env.DB, texts: env.TEXTS });
+    if (id == null) return json(await store.readLibrary());
+    const entry = await store.readListing(id);
+    if (!entry) return json({ error: 'not-found' }, 404);
+    if (entry.error) return json({ error: entry.error }, 413);
+    return json(entry);
+  } catch (err) {
+    console.error('library', err && err.stack || err);
+    return json({ error: 'server' }, 500);
   }
 }
 
@@ -119,6 +157,9 @@ export default {
     const shared = /^\/api\/share\/([^/]*)$/.exec(url.pathname);
     if (shared) return handleShareRead(request, env, shared[1]);
     if (/^\/s\/[^/]*\/?$/.test(url.pathname)) return sharePage(request, env);
+    if (url.pathname === '/api/library') return handleLibraryRead(request, env, null);
+    const listed = /^\/api\/library\/([^/]*)$/.exec(url.pathname);
+    if (listed) return handleLibraryRead(request, env, listed[1]);
     // An invite link (docs/PERSIST.md §5.13): home joins the project and opens it.
     const join = /^\/j\/([A-Za-z0-9_-]{22})\/?$/.exec(url.pathname);
     if (join) {
@@ -132,6 +173,7 @@ export default {
       if (res) return res;
     }
     if (url.pathname.startsWith('/api/')) return json({ error: 'not-found' }, 404);
+    if (LIBRARY_PATH.test(url.pathname) && (request.method === 'GET' || request.method === 'HEAD')) return libraryPage(request, env);
     // Local development only (server/wrangler.jsonc): `npm run dev` serves the
     // runtime from the working tree, so Beluga checks run here as they do live.
     // Production never sets DEV_RUNTIME_ORIGIN (tests/test-deploy-config.mjs).

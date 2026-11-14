@@ -1,1142 +1,435 @@
+/**
+ * The editor's Library panel (docs/LIBRARY.md §5): records (panel-view.mjs
+ * draws them), the panel's search, and the window a record opens in, its
+ * files and folders there (library-window.mjs). What it does to the project lives here:
+ * adding a record, or one of its files or folders, to this project or to a
+ * suite; putting a file's text into the open file; and making a project of a
+ * copy of one.
+ *
+ * Global: Library.init(opts), as app-explorer-bootstrap.mjs wires it.
+ */
+import {
+  loadRecords, loadedRecords, recordEntries, openingFile, whoShort, loadPublished, libraryData, whenServer,
+  rebase, dirOf,
+} from './records.mjs';
+import { drawPanel } from './panel-view.mjs';
+import { openLibraryWindow, closeLibraryWindow } from './library-window.mjs';
+import { openMenuFrom, copyWith } from './library-menu.mjs';
+import { Routes } from '../frame/routes.mjs';
+
 const global = globalThis;
-var CHEVRON_SVG =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
-  var ICON_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
-  var ICON_PREVIEW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>';
-  var ICON_INSERT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>';
 
-  function stemOf(label) {
-    return String(label || '').replace(/\.[^.]+$/, '');
+/**
+ * Where a record's files go in a project: one file at the top level, more in a
+ * folder named after the record (its suites name their files relative to it).
+ */
+export function addedPaths(record, paths) {
+  if (paths.length <= 1) return paths.slice();
+  return paths.map((p) => record.id + '/' + p);
+}
+
+/** The suites a file can be added to: each folder's active suites, by name ([{ dir, cfgPath, label }]). */
+export function activeSuites(files, activeCfgsForDir) {
+  const names = new Set(files.map((f) => f.name));
+  const dirs = new Set(files.filter((f) => /\.cfg$/i.test(f.name)).map((f) => dirOf(f.name)));
+  const out = [];
+  for (const dir of dirs) {
+    for (const cfgPath of activeCfgsForDir(dir) || []) {
+      if (!cfgPath || !names.has(cfgPath)) continue;
+      const base = cfgPath.slice(cfgPath.lastIndexOf('/') + 1);
+      out.push({ dir, cfgPath, label: dir ? dir + '/' + base : base });
+    }
+  }
+  return out.sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** The paths an upload plan put in the project (created, replaced, or in a folder replaced). */
+export function madeBy(plan) {
+  return (plan.create || []).map((c) => c.name).concat((plan.replace || []).map((r) => r.name))
+    .concat(...(plan.replaceFolder || []).map((r) => r.entries.map((e) => e.name)));
+}
+
+/**
+ * What the toast says once something is added (Dean, 13 November: the panel no
+ * longer goes to what was added, so this is how you know). `made` is what went
+ * in; `what` is the record's title, for a record of several files; `into` is the
+ * folder it was put in ('' the top level), or a suite's name.
+ */
+export function addedWords(made, { what, kind, into, suite } = {}) {
+  if (!made.length) return '';
+  const base = (p) => p.slice(p.lastIndexOf('/') + 1);
+  const at = suite ? suite : into ? into + '/' : 'this project';
+  if (kind === 'folder') {
+    const rest = into && made[0].startsWith(into + '/') ? made[0].slice(into.length + 1) : made[0];
+    return 'Added ' + rest.split('/')[0] + '/ to ' + at + '.';
+  }
+  if (made.length === 1) return 'Added ' + base(made[0]) + ' to ' + at + '.';
+  return 'Added ' + (what || made.length + ' files') + ' to this project, in ' + made[0].split('/')[0] + '/.';
+}
+
+/** A file Beluga reads as source (not a suite). */
+function isSource(path) {
+  return /\.(bel|elf|lf)$/i.test(path);
+}
+
+function init(opts) {
+  opts = opts || {};
+  const container = opts.container;
+  const searchEl = opts.searchEl;
+  if (!container) return null;
+  const searchWrap = document.getElementById('library-search-wrap');
+  const expandBtn = document.getElementById('library-expand');
+
+  let data = null;
+  let query = '';
+  let tag = null;
+  let failed = false;
+
+  function toast(msg, kind) {
+    if (msg && typeof opts.showToast === 'function') opts.showToast(msg, { kind: kind || 'info' });
   }
 
-  function dirOf(path) {
-    var i = String(path || '').lastIndexOf('/');
-    return i === -1 ? '' : path.slice(0, i);
+  /** The text a project gets: spelled as the editor spells it, and laid out as it would be. */
+  function prepare(code, path) {
+    if (!/\.(bel|elf)$/i.test(path) || typeof global.BelEditor === 'undefined') return code;
+    const BE = global.BelEditor;
+    const expanded = typeof BE.maybeExpandBelAliases === 'function' ? BE.maybeExpandBelAliases(code) : code;
+    if (typeof BE.formatSource !== 'function') return expanded;
+    return BE.formatSource(expanded, { quiet: true }) ?? expanded;
   }
 
-  function init(opts) {
-    opts = opts || {};
-    var container = opts.container;
-    var searchEl = opts.searchEl;
-    if (!container) return null;
+  async function entriesOf(record, at) {
+    const raw = await recordEntries(record);
+    const names = at(record, raw.map((e) => e.name));
+    return raw.map((e, i) => ({ name: names[i], text: prepare(e.text, e.name) }));
+  }
 
-    var manifest = null;
-    var expanded = new Set();
-    var contentCache = Object.create(null);
-    var filterText = '';
-    var searchMatchIds = null;
-    var searchSnippets = null;
-    var searchPending = false;
-    var searchToken = 0;
-    var allFileEntries = [];
-    var suitesCache = [];
-    var searchWrap = document.getElementById('library-search-wrap');
-    var LS = global.LibrarySearch;
-
-    function readExpandDefault() {
-      return typeof global.Persist !== 'undefined' && Settings.get('libraryExpandDefault');
-    }
-
-    function isCategoryExpanded(foldKey, forceOpen) {
-      if (forceOpen) return true;
-      var inSet = expanded.has(foldKey);
-      return readExpandDefault() ? !inSet : inSet;
-    }
-
-    function toggleCategoryExpanded(foldKey) {
-      if (expanded.has(foldKey)) expanded.delete(foldKey);
-      else expanded.add(foldKey);
-    }
-
-    function collapseFolders() {
-      expanded = new Set();
-      if (searchEl) {
-        searchEl.value = '';
-        filterText = '';
-        searchMatchIds = null;
-        searchSnippets = null;
-        searchPending = false;
-        searchToken += 1;
-      }
-      render();
-    }
-
-    function applyTip(el, tip) {
-      if (typeof opts.applyTip === 'function') opts.applyTip(el, tip);
-    }
-
-    function toast(msg, kind) {
-      if (typeof opts.showToast === 'function') opts.showToast(msg, { kind: kind || 'info' });
-    }
-
-    function hasEditor() {
-      return typeof opts.getEditor === 'function' && opts.getEditor()
-        && typeof opts.getActiveFileId === 'function' && opts.getActiveFileId();
-    }
-
-    function hasActiveFile() {
-      return typeof opts.getActiveFileId === 'function' && !!opts.getActiveFileId();
-    }
-
-    function activeFileDir() {
-      if (!hasActiveFile() || typeof opts.listFiles !== 'function') return null;
-      var id = opts.getActiveFileId();
-      var files = opts.listFiles();
-      for (var i = 0; i < files.length; i++) {
-        if (files[i].id === id) return dirOf(files[i].name);
-      }
-      return null;
-    }
-
-    /** True when the active file lives under a folder (not project root / no file). */
-    function canInsertUnderCurrentFolder() {
-      var dir = activeFileDir();
-      return !!(dir && dir.length);
-    }
-
-    function refreshSuites() {
-      if (typeof opts.listActiveSuites === 'function') {
-        suitesCache = opts.listActiveSuites();
-      } else if (global.LibrarySuites) {
-        suitesCache = global.LibrarySuites.listActiveSuites({
-          listFiles: opts.listFiles,
-          getActiveCfgForDir: opts.getActiveCfgForDir,
-        });
-      } else {
-        suitesCache = [];
-      }
-      return suitesCache;
-    }
-
-    function openLibraryPreview(previewOpts) {
-      if (!global.LibraryPreview || typeof global.LibraryPreview.open !== 'function') return;
-      global.LibraryPreview.open({
-        scopeFolder: previewOpts.scopeFolder,
-        scopeLabel: previewOpts.scopeLabel,
-        initialFile: previewOpts.initialFile || null,
-        focusFolder: previewOpts.focusFolder || null,
-        fetchContent: fetchContent,
-        applyTip: applyTip,
-        onCopyFile: function (item) {
-          fetchContent(item.path).then(function (code) {
-            return navigator.clipboard.writeText(code);
-          }).then(function () {
-            toast('Copied to clipboard');
-          }).catch(function () {
-            toast('Could not copy to clipboard.', { kind: 'warn' });
-          });
-        },
-        onInsertFile: function (anchor, item) {
-          var row = beginLibraryMenuIntent(anchor);
-          fetchContent(item.path).then(function (code) {
-            openInsertMenu(anchor, code, item);
-          }).catch(function () {
-            cancelLibraryMenuIntent(row);
-            toast('Could not load library sample.', { kind: 'warn' });
-          });
-        },
-        onInsertFolder: function (anchor, folder) {
-          openFolderInsertMenu(anchor, folder);
-        },
+  function resolvePlan(incoming, existing) {
+    const NC = global.NameConflicts;
+    const CD = global.ConflictDialog;
+    if (!NC) return Promise.resolve({ create: incoming.slice(), replace: [], replaceFolder: [] });
+    const roots = typeof NC.uploadFolderBatchRoots === 'function' ? NC.uploadFolderBatchRoots(incoming) : [];
+    const conflicts = NC.detectUploadConflicts(existing, incoming, { folderBatchRoots: roots });
+    if (!conflicts.length) return Promise.resolve(NC.applyResolutions(existing, incoming, [], []));
+    if (!CD) {
+      const names = existing.map((f) => f.name);
+      const renamed = incoming.map((entry) => {
+        const name = NC.nameConflict(existing, entry.name) ? NC.suggestNewPath(entry.name, names) : entry.name;
+        names.push(name);
+        return { name, text: entry.text };
       });
+      return Promise.resolve(NC.applyResolutions(existing, renamed, [], []));
     }
+    return CD.resolveConflicts(conflicts, { context: 'library' }).then((resolutions) => {
+      if (resolutions === null) return null;
+      return NC.applyResolutions(existing, incoming, conflicts, resolutions);
+    });
+  }
 
-    function fetchContent(path) {
-      if (contentCache[path] != null) return Promise.resolve(contentCache[path]);
-      return fetch('library/data/' + path).then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.text();
-      }).then(function (text) {
-        contentCache[path] = text;
-        return text;
-      });
-    }
+  function syncActiveCfgs() {
+    const P = global.Persist;
+    const PS = global.ProjectSource;
+    if (!P || !PS || typeof PS.inferActiveCfgByDir !== 'function' || typeof P.backfillActiveCfgByDir !== 'function') return;
+    P.backfillActiveCfgByDir(PS.inferActiveCfgByDir(P.listFiles(), (id) => P.getFileText(id)));
+  }
 
-    function libraryInsertPath(ref) {
-      if (typeof ref === 'string') return ref;
-      if (!ref) return '';
-      return ref.path || ref.label || ref.name || '';
-    }
-
-    function prepareLibraryInsert(code, ref) {
-      var path = libraryInsertPath(ref);
-      if (!/\.(bel|elf)$/i.test(path) || typeof BelEditor === 'undefined') return code;
-      var expanded = typeof BelEditor.maybeExpandBelAliases === 'function' ? BelEditor.maybeExpandBelAliases(code) : code;
-      if (typeof BelEditor.formatSource !== 'function') return expanded;
-      return BelEditor.formatSource(expanded, { quiet: true }) ?? expanded;
-    }
-
-    function isLibraryProjectFile(item) {
-      if (!item || item.type !== 'file') return false;
-      var label = String(item.label || '').toLowerCase();
-      var ext = String(item.ext || '').toLowerCase();
-      return ext === 'bel' || ext === 'elf' || ext === 'cfg'
-        || /\.(bel|elf|cfg)$/i.test(label);
-    }
-
-    function isSuiteSourceFile(item) {
-      if (!item || item.type !== 'file') return false;
-      var label = String(item.label || '').toLowerCase();
-      var ext = String(item.ext || '').toLowerCase();
-      return ext === 'bel' || ext === 'elf' || /\.(bel|elf)$/i.test(label);
-    }
-
-    function projectFileName(item) {
-      if (item.label && /\.(bel|elf|cfg)$/i.test(item.label)) return item.label;
-      var ext = item.ext === 'elf' ? 'elf' : (item.ext === 'cfg' ? 'cfg' : 'bel');
-      return stemOf(item.label) + '.' + ext;
-    }
-
-    function joinProjectPath(base, rel) {
-      var parts = [];
-      if (base) parts.push(String(base).replace(/^\/+|\/+$/g, ''));
-      if (rel) parts.push(String(rel).replace(/^\/+|\/+$/g, ''));
-      return parts.join('/');
-    }
-
-    function targetPathInDir(item, dir) {
-      var name = projectFileName(item);
-      return dir ? dir + '/' + name : name;
-    }
-
-    function targetPathForSuite(item, suite) {
-      var name = projectFileName(item);
-      var d = suite.dir;
-      return d ? d + '/' + name : name;
-    }
-
-    function resolveBulkPlan(incoming, existingFiles) {
-      var NC = global.NameConflicts;
-      var CD = global.ConflictDialog;
-      if (!NC) {
-        return Promise.resolve({ create: incoming.slice(), replace: [], replaceFolder: [] });
-      }
-      if (!CD) {
-        var names = existingFiles.map(function (f) { return f.name; });
-        var resolved = incoming.map(function (entry) {
-          var path = entry.name;
-          if (NC.nameConflict(existingFiles, path)) {
-            path = NC.suggestNewPath(path, names);
-          }
-          names.push(path);
-          return { name: path, text: entry.text };
-        });
-        return Promise.resolve(NC.applyResolutions(existingFiles, resolved, [], []));
-      }
-      var batchRoots = typeof NC.uploadFolderBatchRoots === 'function'
-        ? NC.uploadFolderBatchRoots(incoming)
-        : [];
-      var conflicts = NC.detectUploadConflicts(existingFiles, incoming, {
-        folderBatchRoots: batchRoots,
-      });
-      if (!conflicts.length) {
-        return Promise.resolve(NC.applyResolutions(existingFiles, incoming, [], []));
-      }
-      return CD.resolveConflicts(conflicts, { context: 'library' }).then(function (resolutions) {
-        if (resolutions === null) return null;
-        return NC.applyResolutions(existingFiles, incoming, conflicts, resolutions);
-      });
-    }
-
-    function resolveMagicPlan(relPath, code, existingFiles) {
-      var NC = global.NameConflicts;
-      var CD = global.ConflictDialog;
-      var incoming = [{ name: relPath, text: code }];
-      if (!NC) {
-        return Promise.resolve({ create: [{ name: relPath, text: code }], replace: [], replaceFolder: [] });
-      }
-      if (!CD) {
-        var names = existingFiles.map(function (f) { return f.name; });
-        var path = relPath;
-        if (NC.nameConflict(existingFiles, relPath)) {
-          path = NC.suggestNewPath(relPath, names);
-        }
-        return Promise.resolve(NC.applyResolutions(
-          existingFiles,
-          [{ name: path, text: code }],
-          [],
-          [],
-        ));
-      }
-      var conflicts = NC.detectUploadConflicts(existingFiles, incoming, { folderBatchRoots: [] });
-      if (!conflicts.length) {
-        return Promise.resolve(NC.applyResolutions(existingFiles, incoming, [], []));
-      }
-      return CD.resolveConflicts(conflicts, { context: 'library' }).then(function (resolutions) {
-        if (resolutions === null) return null;
-        return NC.applyResolutions(existingFiles, incoming, conflicts, resolutions);
-      });
-    }
-
-    function applyFilePlan(plan, suite) {
-      var P = global.Persist;
+  /**
+   * Add `record`'s files to this project, and say so. It stays where it is: the
+   * file being worked on stays open (Dean, 13 November).
+   */
+  async function addToProject(record, button) {
+    const P = global.Persist;
+    if (!P || typeof opts.applyUploadPlan !== 'function') return;
+    if (button) button.disabled = true;
+    try {
+      const incoming = await entriesOf(record, addedPaths);
+      const plan = await resolvePlan(incoming, P.listFiles());
       if (!plan) return;
-      var targetId = null;
-      var targetPath = null;
-      var created = false;
+      const was = activeFile();
+      opts.applyUploadPlan(plan);
+      syncActiveCfgs();
+      if (typeof opts.onProjectChanged === 'function') {
+        opts.onProjectChanged({ modifiedActive: !!(was && (plan.replace || []).some((r) => r.id === was.id)) });
+      }
+      if (typeof opts.afterSuiteEdit === 'function') opts.afterSuiteEdit(incoming.length > 1 ? record.id : '');
+      toast(addedWords(madeBy(plan), { what: record.title }), 'success');
+    } catch (_) {
+      toast('Couldn’t add it. Check the connection and try again.', 'warn');
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
 
-      if (plan.replace && plan.replace.length === 1) {
-        targetId = plan.replace[0].id;
-        targetPath = plan.replace[0].name;
-        if (typeof opts.applyFileReplacement === 'function') {
-          opts.applyFileReplacement(targetId, plan.replace[0].text);
-        } else {
-          P.setFileText(targetId, plan.replace[0].text);
-        }
-      } else if (plan.create && plan.create.length === 1) {
-        targetPath = plan.create[0].name;
-        targetId = P.createFile(targetPath);
-        P.setFileText(targetId, plan.create[0].text);
-        created = true;
-      } else {
+  /** A project of its own, from a copy of `record`, or of one of its files or folders (`node`). */
+  async function openCopy(record, node) {
+    if (typeof opts.onExportAsNewProject !== 'function') return;
+    try {
+      if (!node) {
+        const entries = await entriesOf(record, (r, paths) => paths);
+        opts.onExportAsNewProject({ defaultName: record.title, entries, activeRelPath: openingFile(record) });
         return;
       }
-
-      if (suite && typeof P.prependEntryToCfg === 'function') {
-        if (!P.prependEntryToCfg(suite.cfgPath, targetPath)) {
-          if (created) {
-            P.deleteFile(targetId);
-            toast('Could not add to suite (already listed or invalid path).', { kind: 'warn' });
-            return;
-          }
-        }
-      }
-      if (suite && typeof opts.afterSuiteEdit === 'function') opts.afterSuiteEdit(suite.dir);
-      if (typeof opts.onProjectChanged === 'function') {
-        var activeId = typeof opts.getActiveFileId === 'function' ? opts.getActiveFileId() : null;
-        opts.onProjectChanged({ modifiedActive: targetId === activeId && !created });
-      }
-      if (suite) {
-        var suiteName = suite.cfgPath.slice(suite.cfgPath.lastIndexOf('/') + 1);
-        toast('Added ' + targetPath.split('/').pop() + ' to prelude of ' + suiteName);
-      } else {
-        toast('Created ' + targetPath.split('/').pop());
-      }
+      const from = node.kind === 'folder' ? node.path : dirOf(node.path);
+      const raw = await recordEntries(record, undefined, node.paths);
+      const entries = raw.map((e) => ({ name: rebase(e.name, from, ''), text: prepare(e.text, e.name) }));
+      const name = node.path.slice(node.path.lastIndexOf('/') + 1);
+      opts.onExportAsNewProject({
+        defaultName: node.kind === 'folder' ? name : name.replace(/\.[^.]+$/, ''),
+        entries,
+        activeRelPath: node.kind === 'file' ? entries[0].name : null,
+      });
+    } catch (_) {
+      toast('Couldn’t make a copy of this. Check the connection and try again.', 'warn');
     }
+  }
 
-    function syncActiveCfgsAfterBulk() {
-      var P = global.Persist;
-      var PS = global.ProjectSource;
-      if (!P || !PS || typeof PS.inferActiveCfgByDir !== 'function') return;
-      if (typeof P.backfillActiveCfgByDir !== 'function') return;
-      var files = P.listFiles();
-      var byDir = PS.inferActiveCfgByDir(files, function (id) { return P.getFileText(id); });
-      P.backfillActiveCfgByDir(byDir);
-    }
+  // ── A file or a folder of a record, on its own ─────────────────────────
 
-    function applyBulkPlan(plan) {
-      var P = global.Persist;
+  function files() {
+    const P = global.Persist;
+    return P && typeof P.listFiles === 'function' ? P.listFiles() : [];
+  }
+
+  function activeFile() {
+    const id = typeof opts.getActiveFileId === 'function' ? opts.getActiveFileId() : null;
+    return id ? files().find((f) => f.id === id) || null : null;
+  }
+
+  /** The folder the open file is in, when it is in one. */
+  function openFolder() {
+    const f = activeFile();
+    const dir = f ? dirOf(f.name) : '';
+    return dir || null;
+  }
+
+  function suites() {
+    if (typeof opts.activeCfgsForDir !== 'function') return [];
+    return activeSuites(files(), opts.activeCfgsForDir);
+  }
+
+  function editor() {
+    const ed = typeof opts.getEditor === 'function' ? opts.getEditor() : null;
+    return ed && activeFile() && typeof ed.insertTop === 'function' ? ed : null;
+  }
+
+  /**
+   * Add `node` (a file or a folder of `record`) to this project, in folder
+   * `into` ('' the top level): a file by its name, a folder by its name with
+   * what is inside. With `suite`, the file goes in the suite's folder and at
+   * the head of its list. Said by a toast; nothing is opened.
+   */
+  async function addPart(record, node, into, suite) {
+    const P = global.Persist;
+    if (!P || typeof opts.applyUploadPlan !== 'function') return;
+    try {
+      const raw = await recordEntries(record, undefined, node.paths);
+      const from = dirOf(node.path);
+      const incoming = raw.map((e) => ({ name: rebase(e.name, from, suite ? suite.dir : into), text: prepare(e.text, e.name) }));
+      const plan = await resolvePlan(incoming, P.listFiles());
       if (!plan) return;
-
-      if (typeof opts.applyUploadPlan === 'function') {
-        var count = 0;
-        if (plan.replaceFolder) {
-          for (var rfi = 0; rfi < plan.replaceFolder.length; rfi++) {
-            count += (plan.replaceFolder[rfi].entries || []).length;
-          }
-        }
-        if (plan.replace) count += plan.replace.length;
-        if (plan.create) count += plan.create.length;
-        opts.applyUploadPlan(plan);
-        syncActiveCfgsAfterBulk();
-        if (typeof opts.afterSuiteEdit === 'function') {
-          var dir = activeFileDir();
-          opts.afterSuiteEdit(dir != null ? dir : '');
-        }
-        toast('Inserted ' + count + ' file' + (count === 1 ? '' : 's'));
-        return;
-      }
-
-      var count = 0;
-
-      if (plan.replaceFolder) {
-        for (var rf = 0; rf < plan.replaceFolder.length; rf++) {
-          var folder = plan.replaceFolder[rf];
-          var deleteIds = folder.deleteIds || [];
-          for (var di = 0; di < deleteIds.length; di++) {
-            P.deleteFile(deleteIds[di]);
-          }
-          var folderEntries = folder.entries || [];
-          for (var fe = 0; fe < folderEntries.length; fe++) {
-            var newId = P.createFile(folderEntries[fe].name);
-            P.setFileText(newId, folderEntries[fe].text);
-            count += 1;
-          }
+      const was = activeFile();
+      opts.applyUploadPlan(plan);
+      syncActiveCfgs();
+      const made = madeBy(plan);
+      let inSuite = !!suite;
+      if (suite && made.length === 1 && typeof P.prependEntryToCfg === 'function') {
+        if (!P.prependEntryToCfg(suite.cfgPath, made[0])) {
+          inSuite = false;
+          toast('It’s already in ' + suite.label + '.', 'warn');
         }
       }
-      if (plan.replace) {
-        for (var i = 0; i < plan.replace.length; i++) {
-          if (typeof opts.applyFileReplacement === 'function') {
-            opts.applyFileReplacement(plan.replace[i].id, plan.replace[i].text);
-          } else {
-            P.setFileText(plan.replace[i].id, plan.replace[i].text);
-          }
-          count += 1;
-        }
-      }
-      if (plan.create) {
-        for (var j = 0; j < plan.create.length; j++) {
-          var id = P.createFile(plan.create[j].name);
-          P.setFileText(id, plan.create[j].text);
-          count += 1;
-        }
-      }
-      syncActiveCfgsAfterBulk();
-      if (typeof opts.afterSuiteEdit === 'function') {
-        var d = activeFileDir();
-        opts.afterSuiteEdit(d != null ? d : '');
-      }
+      const dir = suite ? suite.dir : (made.length > 1 ? dirOf(made[0]) : into);
+      if (typeof opts.afterSuiteEdit === 'function') opts.afterSuiteEdit(dir || '');
       if (typeof opts.onProjectChanged === 'function') {
-        var activeId = typeof opts.getActiveFileId === 'function' ? opts.getActiveFileId() : null;
-        var modifiedActive = false;
-        if (activeId && plan.replace) {
-          for (var k = 0; k < plan.replace.length; k++) {
-            if (plan.replace[k].id === activeId) { modifiedActive = true; break; }
-          }
-        }
-        opts.onProjectChanged({ modifiedActive: modifiedActive });
+        opts.onProjectChanged({ modifiedActive: !!(was && (plan.replace || []).some((r) => r.id === was.id)) });
       }
-      toast('Inserted ' + count + ' file' + (count === 1 ? '' : 's'));
-    }
-
-    function applyMagicPlan(plan, suite) {
-      applyFilePlan(plan, suite);
-    }
-
-    function findParentFolder(item) {
-      if (!manifest || !manifest.sections || !item) return null;
-      var found = null;
-      function walk(folder) {
-        if (!folder || !folder.children) return false;
-        for (var i = 0; i < folder.children.length; i++) {
-          var child = folder.children[i];
-          if (child.type === 'file' && child.id === item.id) {
-            found = folder;
-            return true;
-          }
-          if (child.type === 'folder' && walk(child)) return true;
-        }
-        return false;
+      // Said, not shown: the file being worked on stays open (Dean, 13 November).
+      if (!suite || inSuite) {
+        toast(addedWords(made, { kind: node.kind, into: suite ? '' : into, suite: suite ? suite.label : null }), 'success');
       }
-      for (var s = 0; s < manifest.sections.length; s++) {
-        var section = manifest.sections[s];
-        if (section.tree && walk(section.tree)) break;
-      }
-      return found;
+    } catch (_) {
+      toast('Couldn’t add it. Check the connection and try again.', 'warn');
     }
+  }
 
-    function folderExportLabel(folder) {
-      if (!folder) return 'Untitled';
-      if (folder.name) return folder.name;
-      return 'Untitled';
+  /** Put a file's text into the open file: at the cursor, the top or the bottom. */
+  async function insertPart(record, node, where) {
+    try {
+      const raw = await recordEntries(record, undefined, [node.path]);
+      const ed = editor();
+      if (!ed || !raw.length) return;
+      const code = prepare(raw[0].text, node.path);
+      closeLibraryWindow();
+      if (where === 'top') ed.insertTop(code);
+      else if (where === 'bottom') ed.insertBottom(code);
+      else if (typeof ed.insertAtSelection === 'function') ed.insertAtSelection(code);
+      if (typeof ed.focus === 'function') ed.focus();
+    } catch (_) {
+      toast('Couldn’t load this file. Check the connection and try again.', 'warn');
     }
-
-    function projectRelForLibraryItem(item, folder) {
-      if (!item) return null;
-      if (folder) {
-        var entries = collectFolderFiles(folder, '');
-        for (var i = 0; i < entries.length; i++) {
-          if (entries[i].item.id === item.id) return entries[i].rel;
-        }
-      }
-      return projectFileName(item);
-    }
-
-    function fetchFolderProjectEntries(folder) {
-      var entries = collectFolderFiles(folder, '');
-      if (!entries.length) return Promise.resolve([]);
-      return Promise.all(entries.map(function (entry) {
-        return fetchContent(entry.item.path).then(function (code) {
-          return { name: entry.rel, text: prepareLibraryInsert(code, entry.rel) };
-        });
-      }));
-    }
-
-    function runExportAsNewProject(folder, activeItem) {
-      if (typeof opts.onExportAsNewProject !== 'function') return;
-      if (!folder) {
-        toast('Could not locate library folder.', { kind: 'warn' });
-        return;
-      }
-      fetchFolderProjectEntries(folder).then(function (rawEntries) {
-        if (!rawEntries.length) {
-          toast('No files to export.', { kind: 'warn' });
-          return;
-        }
-        opts.onExportAsNewProject({
-          defaultName: folderExportLabel(folder),
-          entries: rawEntries,
-          activeRelPath: activeItem ? projectRelForLibraryItem(activeItem, folder) : null,
-        });
-      }).catch(function () {
-        toast('Could not load library samples.', { kind: 'warn' });
-      });
-    }
-
-    function runInsertAtRoot(item) {
-      var P = global.Persist;
-      if (!P || typeof P.createFile !== 'function' || !isLibraryProjectFile(item)) return;
-
-      fetchContent(item.path).then(function (code) {
-        code = prepareLibraryInsert(code, item.path);
-        var relPath = targetPathInDir(item, '');
-        return resolveMagicPlan(relPath, code, P.listFiles()).then(function (plan) {
-          if (!plan) return;
-          applyFilePlan(plan, null);
-        });
-      }).catch(function () {
-        toast('Could not load library sample.', { kind: 'warn' });
-      });
-    }
-
-    function runInsertUnderCurrentFolder(item) {
-      var P = global.Persist;
-      if (!P || typeof P.createFile !== 'function' || !canInsertUnderCurrentFolder() || !isLibraryProjectFile(item)) return;
-      var dir = activeFileDir();
-      if (!dir) return;
-
-      fetchContent(item.path).then(function (code) {
-        code = prepareLibraryInsert(code, item.path);
-        var relPath = targetPathInDir(item, dir);
-        return resolveMagicPlan(relPath, code, P.listFiles()).then(function (plan) {
-          if (!plan) return;
-          applyFilePlan(plan, null);
-        });
-      }).catch(function () {
-        toast('Could not load library sample.', { kind: 'warn' });
-      });
-    }
-
-    function collectFolderFiles(folder, relPrefix) {
-      var out = [];
-      if (!folder || !folder.children) return out;
-      for (var i = 0; i < folder.children.length; i++) {
-        var child = folder.children[i];
-        if (child.type === 'file') {
-          if (!isLibraryProjectFile(child)) continue;
-          var rel = relPrefix ? relPrefix + '/' + child.label : child.label;
-          out.push({ item: child, rel: rel });
-        } else if (child.type === 'folder') {
-          var nextPrefix = relPrefix
-            ? (child.name ? relPrefix + '/' + child.name : relPrefix)
-            : (child.name || '');
-          out = out.concat(collectFolderFiles(child, nextPrefix));
-        }
-      }
-      return out;
-    }
-
-    function runFolderInsert(folder, mode) {
-      var P = global.Persist;
-      if (!P || typeof P.createFile !== 'function') return;
-
-      var rootPrefix = folder.name || '';
-      var entries = collectFolderFiles(folder, rootPrefix);
-      if (!entries.length) {
-        toast('No files in this folder.', { kind: 'warn' });
-        return;
-      }
-
-      var projectBase = '';
-      if (mode === 'under') {
-        if (!canInsertUnderCurrentFolder()) {
-          toast('Open a file inside a folder first.', { kind: 'warn' });
-          return;
-        }
-        projectBase = activeFileDir();
-      }
-
-      Promise.all(entries.map(function (entry) {
-        return fetchContent(entry.item.path).then(function (code) {
-          return {
-            name: joinProjectPath(projectBase, entry.rel),
-            text: prepareLibraryInsert(code, entry.rel),
-          };
-        });
-      })).then(function (incoming) {
-        return resolveBulkPlan(incoming, P.listFiles());
-      }).then(function (plan) {
-        if (!plan) return;
-        applyBulkPlan(plan);
-      }).catch(function () {
-        toast('Could not load library samples.', { kind: 'warn' });
-      });
-    }
-
-    function libraryMenuRow(anchor) {
-      if (!anchor || !anchor.closest) return null;
-      return anchor.closest('.library-category-item')
-        || anchor.closest('.library-example-item')
-        || anchor.closest('.library-preview-tree-folder')
-        || anchor.closest('.library-preview-tree-file');
-    }
-
-    function beginLibraryMenuIntent(anchor) {
-      var row = libraryMenuRow(anchor);
-      if (row) row.classList.add('is-menu-open');
-      return row;
-    }
-
-    function cancelLibraryMenuIntent(row) {
-      if (row) row.classList.remove('is-menu-open');
-    }
-
-    function openLibraryMenu(anchor, menuOpts) {
-      if (typeof global.Menu === 'undefined') return;
-      var row = libraryMenuRow(anchor);
-      if (row) row.classList.add('is-menu-open');
-      var userOnClose = menuOpts.onClose;
-      global.Menu.open({
-        anchor: menuOpts.anchor != null ? menuOpts.anchor : anchor,
-        side: menuOpts.side,
-        align: menuOpts.align,
-        items: menuOpts.items,
-        onReady: menuOpts.onReady,
-        onClose: function () {
-          if (row) row.classList.remove('is-menu-open');
-          if (typeof userOnClose === 'function') userOnClose();
-        },
-      });
-    }
-
-    function openFolderInsertMenu(anchor, folder) {
-      openLibraryMenu(anchor, {
-        side: 'right',
-        align: 'start',
-        items: [
-          { label: 'Insert at root', onSelect: function () { runFolderInsert(folder, 'root'); } },
-          {
-            label: 'Insert under current folder',
-            disabled: !canInsertUnderCurrentFolder(),
-            onSelect: function () { runFolderInsert(folder, 'under'); },
-          },
-          { label: 'Export as new project…', onSelect: function () { runExportAsNewProject(folder, null); } },
-        ],
-      });
-    }
-
-    function openFileInsertMenu(anchor, item, code) {
-      if (typeof global.Menu === 'undefined') return;
-      refreshSuites();
-      var ed = typeof opts.getEditor === 'function' ? opts.getEditor() : null;
-      var editorReady = !!(ed && hasEditor());
-      var items = [
-        { type: 'section', label: 'Create' },
-        {
-          label: 'Insert at root',
-          disabled: !isLibraryProjectFile(item),
-          onSelect: function () { runInsertAtRoot(item); },
-        },
-        {
-          label: 'Insert under current folder',
-          disabled: !canInsertUnderCurrentFolder() || !isLibraryProjectFile(item),
-          onSelect: function () { runInsertUnderCurrentFolder(item); },
-        },
-        {
-          label: 'Insert to active suite',
-          disabled: !suitesCache.length || !isSuiteSourceFile(item),
-          onSelect: function () { openSuitePicker(anchor, item); },
-        },
-        {
-          label: 'Export as new project…',
-          disabled: !isLibraryProjectFile(item),
-          onSelect: function () {
-            var folder = findParentFolder(item);
-            runExportAsNewProject(folder, item);
-          },
-        },
-        { type: 'separator' },
-        { type: 'section', label: 'Active file' },
-        {
-          label: 'Insert at top',
-          disabled: !editorReady,
-          onSelect: function () { ed.insertTop(code); ed.focus && ed.focus(); },
-        },
-        {
-          label: 'Insert at bottom',
-          disabled: !editorReady,
-          onSelect: function () { ed.insertBottom(code); ed.focus && ed.focus(); },
-        },
-        {
-          label: 'Insert at cursor',
-          disabled: !editorReady,
-          onSelect: function () {
-            if (typeof ed.insertAtSelection === 'function') ed.insertAtSelection(code);
-            ed.focus && ed.focus();
-          },
-        },
-      ];
-      openLibraryMenu(anchor, {
-        side: 'right',
-        align: 'start',
-        items: items,
-      });
-    }
-
-    function openInsertMenu(anchor, code, item) {
-      openFileInsertMenu(anchor, item, prepareLibraryInsert(code, item));
-    }
-
-    function runMagic(item, suite) {
-      if (!suite) return;
-      if (!isSuiteSourceFile(item)) return;
-      var P = global.Persist;
-      if (!P || typeof P.createFile !== 'function') return;
-
-      fetchContent(item.path).then(function (code) {
-        code = prepareLibraryInsert(code, item.path);
-        var relPath = targetPathForSuite(item, suite);
-        return resolveMagicPlan(relPath, code, P.listFiles()).then(function (plan) {
-          if (!plan) return;
-          applyMagicPlan(plan, suite);
-        });
-      }).catch(function () {
-        toast('Could not load library sample.', { kind: 'warn' });
-      });
-    }
-
-    function openSuitePicker(anchor, item) {
-      refreshSuites();
-      if (!suitesCache.length) return;
-      if (suitesCache.length === 1) {
-        runMagic(item, suitesCache[0]);
-        return;
-      }
-      if (typeof global.Menu === 'undefined') return;
-      openLibraryMenu(anchor, {
-        side: 'right',
-        align: 'start',
-        items: suitesCache.map(function (s) {
-          return {
-            label: s.label,
-            onSelect: function () { runMagic(item, s); },
-          };
-        }),
-      });
-    }
-
-    function actionBtn(className, label, svg, disabled, onClick) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'library-action-btn' + (className ? ' ' + className : '');
-      btn.innerHTML = svg;
-      btn.setAttribute('aria-label', label);
-      applyTip(btn, label);
-      if (disabled) btn.disabled = true;
-      btn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        if (!btn.disabled) onClick(btn);
-      });
-      return btn;
-    }
-
-    function nodeMatchesFile(item, ctx) {
-      if (!filterText) return true;
-      if (searchMatchIds) return searchMatchIds.has(item.id);
-      var hay = [
-        item.label,
-        item.description || '',
-        item.path || '',
-        ctx.pathLabel,
-        ctx.section.label,
-      ].join(' ').toLowerCase();
-      return hay.indexOf(filterText) !== -1;
-    }
-
-    function folderMatches(folder, ctx) {
-      if (!filterText) return true;
-      var hay = [folder.name, folder.description || '', ctx.pathLabel, ctx.section.label].join(' ').toLowerCase();
-      if (hay.indexOf(filterText) !== -1) return true;
-      return folder.children.some(function (child) {
-        if (child.type === 'file') return nodeMatchesFile(child, ctx);
-        return folderMatches(child, {
-          section: ctx.section,
-          pathLabel: ctx.pathLabel ? ctx.pathLabel + '/' + child.name : child.name,
-        });
-      });
-    }
-
-    function collectAllFiles(folder, section, pathLabel, topCategory, foldKeys) {
-      if (!folder || folder.type !== 'folder') return;
-      var category = topCategory;
-      var keys = foldKeys ? foldKeys.slice() : [];
-      if (folder.name && !topCategory) {
-        category = { folder: folder, label: folder.name };
-      }
-      if (folder.name) {
-        keys.push(section.id + '/' + folder.id);
-      }
-      if (!folder.children) return;
-      for (var i = 0; i < folder.children.length; i++) {
-        var child = folder.children[i];
-        if (child.type === 'folder') {
-          collectAllFiles(
-            child,
-            section,
-            pathLabel ? pathLabel + '/' + child.name : child.name,
-            category,
-            keys,
-          );
-        } else if (child.type === 'file') {
-          var pl = pathLabel || '';
-          allFileEntries.push({
-            item: child,
-            id: child.id,
-            label: child.label,
-            path: child.path,
-            ext: child.ext || 'bel',
-            pathLabel: pl,
-            sectionLabel: section.label,
-            section: section,
-            topCategory: category,
-            foldKeys: keys.slice(),
-            hay: LS ? LS.metadataHay({
-              label: child.label,
-              description: child.description,
-              path: child.path,
-              pathLabel: pl,
-              sectionLabel: section.label,
-            }) : '',
-          });
-        }
-      }
-    }
-
-    function rebuildFileIndex() {
-      allFileEntries = [];
-      if (!manifest || !manifest.sections) return;
-      manifest.sections.forEach(function (section) {
-        if (section.tree) collectAllFiles(section.tree, section, '', null, []);
-      });
-    }
-
-    function appendMatchContext(item, depth) {
-      if (!filterText || !searchSnippets) return;
-      var hit = searchSnippets[item.id];
-      if (!hit || !hit.snippet) return;
-
-      var ctxRow = document.createElement('div');
-      ctxRow.className = 'library-match-context';
-      ctxRow.style.setProperty('--library-depth', String(depth));
-      ctxRow.setAttribute('aria-hidden', 'true');
-
-      if (hit.line) {
-        var lineEl = document.createElement('span');
-        lineEl.className = 'library-match-context__line';
-        lineEl.textContent = String(hit.line);
-        ctxRow.appendChild(lineEl);
-      }
-
-      var sn = document.createElement('code');
-      sn.className = 'library-match-context__snippet';
-      sn.textContent = hit.snippet;
-      ctxRow.appendChild(sn);
-
-      container.appendChild(ctxRow);
-    }
-
-    function runSearch() {
-      if (!searchEl || !LS) return;
-      var q = LS.normalizeQuery(searchEl.value);
-      filterText = q;
-      if (!q) {
-        searchMatchIds = null;
-        searchSnippets = null;
-        searchPending = false;
-        if (searchWrap) searchWrap.classList.remove('is-searching');
-        render();
-        return;
-      }
-
-      var token = ++searchToken;
-      var syncIds = new Set();
-      for (var i = 0; i < allFileEntries.length; i++) {
-        var e = allFileEntries[i];
-        if (e.hay.indexOf(q) !== -1) syncIds.add(e.id);
-      }
-      searchMatchIds = syncIds;
-      searchSnippets = Object.create(null);
-      searchPending = true;
-      if (searchWrap) searchWrap.classList.add('is-searching');
-      render();
-
-      LS.searchEntries(allFileEntries, q, fetchContent, { limit: 0 }).then(function (hits) {
-        if (token !== searchToken) return;
-        searchPending = false;
-        if (searchWrap) searchWrap.classList.remove('is-searching');
-        searchMatchIds = new Set();
-        searchSnippets = Object.create(null);
-        for (var j = 0; j < hits.length; j++) {
-          var h = hits[j];
-          searchMatchIds.add(h.entry.id);
-          if (h.snippet) {
-            searchSnippets[h.entry.id] = { snippet: h.snippet, line: h.line };
-          }
-        }
-        render();
-      });
-    }
-
-    var searchTimer = null;
-    function scheduleSearch() {
-      if (searchTimer) clearTimeout(searchTimer);
-      searchTimer = setTimeout(runSearch, 180);
-    }
-
-    function countVisibleFiles(folder, ctx) {
-      var n = 0;
-      for (var i = 0; i < folder.children.length; i++) {
-        var child = folder.children[i];
-        if (child.type === 'file') {
-          if (nodeMatchesFile(child, ctx)) n += 1;
-        } else {
-          n += countVisibleFiles(child, {
-            section: ctx.section,
-            pathLabel: ctx.pathLabel ? ctx.pathLabel + '/' + child.name : child.name,
-          });
-        }
-      }
-      return n;
-    }
-
-    function renderFileItem(item, depth, topCategory) {
-      var row = document.createElement('div');
-      row.className = 'library-example-item library-example-item--' + (item.ext || 'bel');
-      row.setAttribute('role', 'treeitem');
-      row.setAttribute('aria-label', item.label);
-      row.tabIndex = 0;
-      row.style.setProperty('--library-depth', String(depth));
-
-      row.setAttribute('data-library-file-id', item.id);
-
-      var body = document.createElement('div');
-      body.className = 'library-example-body';
-
-      var nameEl = document.createElement('span');
-      nameEl.className = 'library-example-label';
-      nameEl.textContent = item.label;
-      body.appendChild(nameEl);
-
-      row.appendChild(body);
-
-      var actions = document.createElement('div');
-      actions.className = 'library-actions';
-
-      var copyBtn = actionBtn('', 'Copy to clipboard', ICON_COPY, false, function () {
-        fetchContent(item.path).then(function (code) {
-          return navigator.clipboard.writeText(code);
-        }).then(function () {
-          toast('Copied to clipboard');
-          var ed = typeof opts.getEditor === 'function' ? opts.getEditor() : null;
-          if (ed && ed.focus) ed.focus();
-        }).catch(function () {
-          toast('Could not copy to clipboard.', { kind: 'warn' });
-        });
-      });
-
-      var insertBtn = actionBtn('', 'Insert', ICON_INSERT, false, function (btn) {
-        var row = beginLibraryMenuIntent(btn);
-        fetchContent(item.path).then(function (code) {
-          openInsertMenu(btn, code, item);
-        }).catch(function () {
-          cancelLibraryMenuIntent(row);
-          toast('Could not load library sample.', { kind: 'warn' });
-        });
-      });
-
-      actions.appendChild(copyBtn);
-      actions.appendChild(insertBtn);
-      row.appendChild(actions);
-
-      row.addEventListener('click', function (e) {
-        if (e.target.closest('.library-actions')) return;
-        if (!topCategory) return;
-        openLibraryPreview({
-          scopeFolder: topCategory.folder,
-          scopeLabel: topCategory.label,
-          initialFile: item,
-        });
-        row.blur();
-      });
-
-      if (item.description) {
-        applyTip(row, item.description);
-      } else if (typeof global.Tooltips !== 'undefined' && global.Tooltips.bindOverflow) {
-        global.Tooltips.bindOverflow(nameEl, function () { return item.label; });
-      }
-
-      container.appendChild(row);
-      appendMatchContext(item, depth);
-    }
-
-    function renderFolder(folder, section, depth, pathLabel, topCategory) {
-      if (!folder || folder.type !== 'folder') return false;
-      var ctx = { section: section, pathLabel: pathLabel };
-      if (!folderMatches(folder, ctx)) return false;
-
-      var forceOpen = !!filterText;
-      var rendered = false;
-      var category = topCategory;
-      if (folder.name && !topCategory) {
-        category = { folder: folder, label: folder.name };
-      }
-
-      if (folder.name) {
-        var foldKey = section.id + '/' + folder.id;
-        var isCollapsed = !isCategoryExpanded(foldKey, forceOpen);
-        var visibleCount = countVisibleFiles(folder, ctx);
-
-        var catRow = document.createElement('div');
-        catRow.className = 'library-category-item' + (isCollapsed ? ' is-collapsed' : '');
-        catRow.style.setProperty('--library-depth', String(depth));
-
-        var toggleBtn = document.createElement('button');
-        toggleBtn.type = 'button';
-        toggleBtn.className = 'library-category-toggle';
-        toggleBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
-
-        var chev = document.createElement('span');
-        chev.className = 'library-category-chevron';
-        chev.innerHTML = CHEVRON_SVG;
-        toggleBtn.appendChild(chev);
-
-        var catLabel = document.createElement('span');
-        catLabel.className = 'library-category-label';
-        catLabel.textContent = folder.name;
-        toggleBtn.appendChild(catLabel);
-
-        if (folder.description) applyTip(toggleBtn, folder.description);
-
-        toggleBtn.addEventListener('click', function () {
-          toggleCategoryExpanded(foldKey);
-          render();
-        });
-
-        catRow.appendChild(toggleBtn);
-
-        var previewBtn = actionBtn('library-category-preview', 'Preview', ICON_PREVIEW, false, function () {
-          if (!category) return;
-          openLibraryPreview({
-            scopeFolder: category.folder,
-            scopeLabel: category.label,
-            focusFolder: folder,
-          });
-        });
-        catRow.appendChild(previewBtn);
-
-        var insertBtn = actionBtn('library-category-insert', 'Insert', ICON_INSERT, false, function (btn) {
-          openFolderInsertMenu(btn, folder);
-        });
-        catRow.appendChild(insertBtn);
-
-        var count = document.createElement('span');
-        count.className = 'library-category-count';
-        count.textContent = String(visibleCount);
-        catRow.appendChild(count);
-
-        container.appendChild(catRow);
-        rendered = true;
-
-        if (isCollapsed) return rendered;
-        depth += 1;
-      }
-
-      for (var i = 0; i < folder.children.length; i++) {
-        var child = folder.children[i];
-        if (child.type === 'folder') {
-          if (renderFolder(child, section, depth, pathLabel ? pathLabel + '/' + child.name : child.name, category)) {
-            rendered = true;
-          }
-        } else if (nodeMatchesFile(child, {
-          section: section,
-          pathLabel: pathLabel,
-        })) {
-          renderFileItem(child, depth, category);
-          rendered = true;
-        }
-      }
-
-      return rendered;
-    }
-
-    function render() {
-      container.innerHTML = '';
-      if (!manifest || !manifest.sections || !manifest.sections.length) {
-        var empty = document.createElement('p');
-        empty.className = 'library-empty';
-        empty.textContent = 'Library catalog unavailable.';
-        container.appendChild(empty);
-        return;
-      }
-
-      refreshSuites();
-      var anyVisible = false;
-
-      manifest.sections.forEach(function (section) {
-        if (!section.tree) return;
-        var sectionLabel = document.createElement('div');
-        sectionLabel.className = 'library-section-label';
-        sectionLabel.textContent = section.label;
-        container.appendChild(sectionLabel);
-
-        if (renderFolder(section.tree, section, 0, '', null)) {
-          anyVisible = true;
-        } else {
-          sectionLabel.remove();
-        }
-      });
-
-      if (!anyVisible) {
-        container.innerHTML = '';
-        var noMatch = document.createElement('p');
-        noMatch.className = 'library-empty';
-        if (filterText && searchPending) {
-          noMatch.textContent = 'Searching…';
-        } else if (filterText) {
-          noMatch.textContent = 'No samples match your search.';
-        } else {
-          noMatch.textContent = 'Library catalog unavailable.';
-        }
-        container.appendChild(noMatch);
-      }
-    }
-
-    function loadManifest() {
-      return fetch('library/manifest.json').then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      }).then(function (data) {
-        manifest = data;
-        rebuildFileIndex();
-        render();
-      }).catch(function () {
-        manifest = null;
-        allFileEntries = [];
-        render();
-      });
-    }
-
-    if (searchEl && searchWrap && global.HeaderSearch) {
-      global.HeaderSearch.init({
-        host: searchWrap,
-        input: searchEl,
-        onInput: scheduleSearch,
-      });
-    } else if (searchEl) {
-      searchEl.addEventListener('input', scheduleSearch);
-    }
-
-    loadManifest();
-
-    return {
-      refresh: function () {
-        refreshSuites();
-        render();
+  }
+
+  function copyPart(record, node) {
+    recordEntries(record, undefined, [node.path]).then((raw) => copyWith(raw.length ? raw[0].text : '', toast), () => {
+      toast('Couldn’t load this file. Check the connection and try again.', 'warn');
+    });
+  }
+
+  function fileLink(record, path) {
+    return Routes.libraryUrl(record.id, true) + (path ? '#' + encodeURI(path) : '');
+  }
+
+  /** What a file or a folder of a record offers: its + and a right-click. */
+  function partMenu(record, node) {
+    const folderOpen = openFolder();
+    const items = [
+      { label: 'Add to this project', onSelect: () => addPart(record, node, '') },
+      {
+        label: folderOpen ? 'Add to ' + folderOpen + '/' : 'Add to the open file’s folder',
+        disabled: !folderOpen,
+        onSelect: () => addPart(record, node, folderOpen),
       },
-      collapseFolders: collapseFolders,
-      reload: loadManifest,
-    };
+    ];
+    if (node.kind === 'file') {
+      const list = isSource(node.path) ? suites() : [];
+      items.push(list.length
+        ? { label: 'Add to a suite', submenu: list.map((sv) => ({ label: sv.label, onSelect: () => addPart(record, node, '', sv) })) }
+        : { label: 'Add to a suite', disabled: true });
+      const ed = isSource(node.path) ? editor() : null;
+      items.push({ type: 'separator' });
+      items.push({ label: 'Insert at cursor', disabled: !ed, onSelect: () => insertPart(record, node, 'cursor') });
+      items.push({ label: 'Insert at top', disabled: !ed, onSelect: () => insertPart(record, node, 'top') });
+      items.push({ label: 'Insert at bottom', disabled: !ed, onSelect: () => insertPart(record, node, 'bottom') });
+    }
+    items.push({ type: 'separator' });
+    items.push({ label: 'Open a copy', onSelect: () => { closeLibraryWindow(); openCopy(record, node); } });
+    if (node.kind === 'file') {
+      items.push({ label: 'Copy contents', onSelect: () => copyPart(record, node) });
+      items.push({ label: 'Copy link', onSelect: () => copyWith(fileLink(record, node.path), toast) });
+    }
+    return items;
   }
 
-  global.Library = { init: init };
-  global.BelJarLibrary = global.Library
+  function partAdd(record, node, button) {
+    openMenuFrom(button, partMenu(record, node));
+  }
+
+  /** What a record offers to a right-click, in the panel and the window's catalogue. */
+  function recordMenu(record, open) {
+    return [
+      { label: 'Open', onSelect: open },
+      { label: 'Add to this project', onSelect: () => addToProject(record) },
+      { label: 'Open a copy', onSelect: () => { closeLibraryWindow(); openCopy(record); } },
+      { type: 'separator' },
+      { label: 'Copy link', onSelect: () => copyWith(fileLink(record, null), toast) },
+    ];
+  }
+
+  function openWindow(id, file) {
+    openLibraryWindow({
+      record: id || null,
+      file: file || null,
+      query: id ? '' : query,
+      onAdd: addToProject,
+      onCopy: openCopy,
+      recordMenu,
+      partMenu,
+      partAdd,
+    });
+  }
+
+  function render() {
+    if (!data) {
+      const p = document.createElement('p');
+      p.className = 'lib-panel__none';
+      p.textContent = failed ? 'Couldn’t load the library.' : '';
+      container.replaceChildren(p);
+      return;
+    }
+    const keep = container.scrollTop;
+    drawPanel(container, {
+      data,
+      query,
+      tag,
+      onTag: (t) => {
+        tag = t;
+        render();
+        const again = container.querySelector('.lib-panel__tool');
+        if (again) again.focus();
+      },
+      onOpen: (r) => openWindow(r.id),
+      rowMenu: (r) => recordMenu(r, () => openWindow(r.id)),
+    });
+    container.scrollTop = keep;
+  }
+
+  let timer = null;
+  function onInput() {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      query = searchEl ? searchEl.value : '';
+      container.scrollTop = 0;
+      render();
+    }, 80);
+  }
+  if (searchEl && searchWrap && global.HeaderSearch) {
+    global.HeaderSearch.init({ host: searchWrap, input: searchEl, onInput });
+  } else if (searchEl) {
+    searchEl.addEventListener('input', onInput);
+  }
+  if (expandBtn) expandBtn.addEventListener('click', () => openWindow(null));
+
+  // Up and down move through the rows.
+  container.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const all = [...container.querySelectorAll('.lib-prow__main')];
+    const i = all.indexOf(document.activeElement);
+    if (i === -1) return;
+    e.preventDefault();
+    const next = all[i + (e.key === 'ArrowDown' ? 1 : -1)];
+    if (next) next.focus();
+  });
+
+  // The palette's "/" goes to a record, as the panel does.
+  if (global.CommandPalette && typeof global.CommandPalette.setProvider === 'function') {
+    global.CommandPalette.setProvider('library', () => {
+      const b = loadedRecords();
+      const d = b ? libraryData(b) : null;
+      return d ? d.records.map((r) => ({ title: r.title, detail: whoShort(r) || r.summary, kind: 'library', run: () => openWindow(r.id) })) : [];
+    });
+  }
+
+  loadRecords().then((bundled) => {
+    data = libraryData(bundled);
+    render();
+    // The published projects, once a server has sent them (none where no server answers).
+    whenServer(() => loadPublished().then((list) => {
+      if (!list.length) return;
+      data = libraryData(bundled);
+      render();
+    }));
+  }, () => {
+    failed = true;
+    render();
+  });
+  render();
+
+  return {
+    refresh: render,
+    /** The panel closed: its search starts empty next time. */
+    reset() {
+      if (searchEl && searchEl.value) {
+        searchEl.value = '';
+        query = '';
+        render();
+      }
+    },
+    reload: render,
+    openWindow,
+    addToProject,
+    openCopy,
+  };
+}
+
+export const Library = { init };
+global.Library = Library;

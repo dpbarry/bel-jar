@@ -31,6 +31,7 @@ await import('../js/ui/toasts.mjs');
 const { actionButton, buildActions, el, PromptDialog } = await import('../js/ui/prompt-dialog.mjs');
 const { cloudLook, cloudSvg } = await import('../js/account/cloud-glyphs.mjs');
 const home = await import('../js/home/home.mjs');
+const homeLibrary = await import('../js/home/home-library.mjs');
 
 const kit = document.getElementById('kit');
 
@@ -106,6 +107,12 @@ async function documentOf(file) {
 /** A header as its document ships it; `signedIn` shows the cloud and the avatar it gains. */
 function headerOf(doc, signedIn) {
   const header = doc.querySelector('body > header').cloneNode(true);
+  // Home's two views, drawn by home's own builder (js/home/home-library.mjs), Projects here; the id is the live page's.
+  const nav = header.querySelector('#home-nav');
+  if (nav) {
+    nav.removeAttribute('id');
+    nav.append(...homeLibrary.navNodes('projects'));
+  }
   for (const a of header.querySelectorAll('a[href]')) a.addEventListener('click', (e) => e.preventDefault());
   if (signedIn) {
     const cloud = header.querySelector('#btn-sync');
@@ -463,6 +470,50 @@ function headerOf(doc, signedIn) {
   }
   // One document, one of each id: the specimens keep their classes and give up their ids.
   for (const node of document.querySelectorAll('.kit-frame--home [id]')) node.removeAttribute('id');
+}
+
+// ── the Library ─────────────────────────────────────────────────────────────
+{
+  const list = section('The Library', 'The catalogue (js/library/catalogue-view.mjs), a record (record-view.mjs) and the editor\'s panel (panel-view.mjs), drawn by their own modules from library/records.json (docs/LIBRARY.md).');
+  const R = await import('../js/library/records.mjs');
+  const { drawCatalogue } = await import('../js/library/catalogue-view.mjs');
+  const { drawRecord } = await import('../js/library/record-view.mjs');
+  const { drawPanel } = await import('../js/library/panel-view.mjs');
+  const { loadCodeDrawer, drawCode } = await import('../js/library/code-loader.mjs');
+  const data = await R.loadRecords();
+  const pub = R.publishedRecord({
+    id: 'AbCdEfGhIjKlMnOpQrStUv', title: 'Strong normalization', summary: 'Tait’s method for the simply typed λ-calculus, with products.',
+    tags: ['normalization', 'STLC'], handles: ['dean-b', 'brigitte-p'], verdict: { level: 'checked', label: 'Checked' }, version: 3, at: Date.now(),
+    files: [{ path: 'sn.bel' }, { path: 'lemmas.bel' }, { path: 'sources.cfg' }],
+  });
+  const withPub = R.withPublished(data, [pub]);
+  const frameOf = (label, cls) => {
+    const frame = specimen(list, label, 'kit-frame--library' + (cls ? ' ' + cls : ''));
+    const box = el('div');
+    frame.appendChild(box);
+    return { frame, box };
+  };
+  await drawn(list, async () => {
+    const a = frameOf('Home’s Library: the Fundamentals, then Everything (a published project first)');
+    drawCatalogue(a.box, { data: withPub, where: 'page', href: (r) => '#' + r.id, onOpen: () => {} });
+    const b = frameOf('Searching: one list, the matches marked, a theorem found inside a record');
+    drawCatalogue(b.box, { data, where: 'window', href: null, onOpen: () => {}, state: { query: 'normal' } });
+    const c = frameOf('A record in the editor’s window: its files as a tree beside the code, a file pointed at offering its +');
+    drawRecord(c.box, data.byId.get('compile'), {
+      where: 'window', back: { label: 'Library', run: () => {} }, linkUrl: 'https://beljar.deanbarry.com/library/compile',
+      actions: [{ id: 'add', label: 'Add to this project', icon: 'plus', run: () => {} }, { id: 'copy', label: 'Open a copy', icon: 'copy-plus', primary: true, run: () => {} }],
+      ready: loadCodeDrawer(), code: drawCode, partAdd: () => {}, partMenu: () => [],
+    });
+    const fileRow = c.box.querySelector('.lib-tree__item[data-path="cls/complete.bel"]');
+    if (fileRow) fileRow.parentElement.classList.add('is-kit-hover');
+    const d = frameOf('The editor’s panel: records, a row pointed at lighting up', 'kit-frame--lib-panel');
+    drawPanel(d.box, { data, query: '', tag: null, onTag: () => {}, onOpen: () => {}, onAdd: () => {} });
+    const hovered = d.box.querySelector('.lib-prow[data-record="logrel"] .lib-prow__head');
+    if (hovered) hovered.classList.add('is-kit-hover');
+    const e = frameOf('The panel searching', 'kit-frame--lib-panel');
+    drawPanel(e.box, { data, query: 'normal', tag: null, onTag: () => {}, onOpen: () => {}, onAdd: () => {} });
+    await settled();
+  });
 }
 
 // ── toasts ──────────────────────────────────────────────────────────────────

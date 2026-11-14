@@ -1,0 +1,2794 @@
+{
+  "runtime": {
+    "build": "wasm-cps",
+    "stamp": "20261018002008",
+    "commit": "b763c44bad0869fa849ebfd971698cc1583168d0"
+  },
+  "at": "2026-11-13",
+  "records": {
+    "literate-beluga": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "0Beginner/Close_Terms.bel",
+          "line": 48,
+          "theorem": "close-only1",
+          "words": "close-only1 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Close_Terms.bel",
+          "line": 77,
+          "theorem": "close1",
+          "words": "close1 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Close_Terms.bel",
+          "line": 98,
+          "theorem": "close",
+          "words": "close has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Close_Terms.bel",
+          "line": 119,
+          "theorem": "close'",
+          "words": "close' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/From_HOAS_to_DeBruijn.bel",
+          "line": 70,
+          "theorem": "db",
+          "words": "db has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/From_HOAS_to_DeBruijn.bel",
+          "line": 102,
+          "theorem": "translate",
+          "words": "translate has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Norm.bel",
+          "line": 42,
+          "theorem": "norm",
+          "words": "norm has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Parallel_Reduction.bel",
+          "line": 93,
+          "theorem": "subst",
+          "words": "subst has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Parallel_Reduction.bel",
+          "line": 116,
+          "theorem": "tps",
+          "words": "tps has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Polymorphic_Algorithmic_Equality.bel",
+          "line": 141,
+          "theorem": "reftp",
+          "words": "reftp has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Polymorphic_Algorithmic_Equality.bel",
+          "line": 183,
+          "theorem": "ref",
+          "words": "ref has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Polymorphic_Algorithmic_Equality.bel",
+          "line": 241,
+          "theorem": "transtp",
+          "words": "transtp has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Polymorphic_Algorithmic_Equality.bel",
+          "line": 266,
+          "theorem": "trans",
+          "words": "trans has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Polymorphic_Algorithmic_Equality.bel",
+          "line": 307,
+          "theorem": "symtp",
+          "words": "symtp has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Polymorphic_Algorithmic_Equality.bel",
+          "line": 325,
+          "theorem": "sym",
+          "words": "sym has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Polymorphic_Algorithmic_Equality.bel",
+          "line": 353,
+          "theorem": "ctp",
+          "words": "ctp has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Polymorphic_Algorithmic_Equality.bel",
+          "line": 382,
+          "theorem": "ceq",
+          "words": "ceq has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Type_Uniqueness.bel",
+          "line": 81,
+          "theorem": "unique",
+          "words": "unique has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Relation.bel",
+          "line": 88,
+          "theorem": "ctx_membership",
+          "words": "ctx_membership has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Relation.bel",
+          "line": 107,
+          "theorem": "refl",
+          "words": "refl has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Relation.bel",
+          "line": 152,
+          "theorem": "ctx_member",
+          "words": "ctx_member has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Relation.bel",
+          "line": 174,
+          "theorem": "reflR",
+          "words": "reflR has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Relation.bel",
+          "line": 195,
+          "theorem": "transV",
+          "words": "transV has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Relation.bel",
+          "line": 215,
+          "theorem": "transR",
+          "words": "transR has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Relation.bel",
+          "line": 329,
+          "theorem": "existsEqV'",
+          "words": "existsEqV' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Relation.bel",
+          "line": 344,
+          "theorem": "existsEq'",
+          "words": "existsEq' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Relation.bel",
+          "line": 375,
+          "theorem": "existsEqV",
+          "words": "existsEqV has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Relation.bel",
+          "line": 392,
+          "theorem": "existsEq",
+          "words": "existsEq has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Relation.bel",
+          "line": 410,
+          "theorem": "det_eqV",
+          "words": "det_eqV has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Relation.bel",
+          "line": 420,
+          "theorem": "det_eq",
+          "words": "det_eq has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Relation.bel",
+          "line": 437,
+          "theorem": "det_eqV'",
+          "words": "det_eqV' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Relation.bel",
+          "line": 446,
+          "theorem": "det_eq'",
+          "words": "det_eq' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Relation.bel",
+          "line": 467,
+          "theorem": "ceq",
+          "words": "ceq has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Relation.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Subsumption.bel",
+          "line": 77,
+          "theorem": "reflG",
+          "words": "reflG has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Subsumption.bel",
+          "line": 119,
+          "theorem": "transG",
+          "words": "transG has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Subsumption.bel",
+          "line": 152,
+          "theorem": "symG",
+          "words": "symG has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "0Beginner/Untyped_Algorithmic_Equality_-_Context_Subsumption.bel",
+          "line": 173,
+          "theorem": "ceq",
+          "words": "ceq has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "1Intermediate/Poplmark.bel",
+          "line": 62,
+          "theorem": "refl",
+          "words": "refl has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "1Intermediate/Poplmark.bel",
+          "line": 93,
+          "theorem": "trans",
+          "words": "trans has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "1Intermediate/Poplmark.bel",
+          "line": 194,
+          "theorem": "sound",
+          "words": "sound has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "1Intermediate/Poplmark.bel",
+          "line": 229,
+          "theorem": "complete",
+          "words": "complete has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2Advanced/Normalization_by_Evaluation.bel",
+          "line": 52,
+          "theorem": "sem_wkn",
+          "words": "sem_wkn has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2Advanced/Normalization_by_Evaluation.bel",
+          "line": 66,
+          "theorem": "env_ext",
+          "words": "env_ext has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2Advanced/Normalization_by_Evaluation.bel",
+          "line": 72,
+          "theorem": "env_wkn",
+          "words": "env_wkn has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2Advanced/Normalization_by_Evaluation.bel",
+          "line": 81,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2Advanced/Normalization_by_Evaluation.bel",
+          "line": 97,
+          "theorem": "app'",
+          "words": "app' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2Advanced/Normalization_by_Evaluation.bel",
+          "line": 100,
+          "theorem": "reflect",
+          "words": "reflect has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2Advanced/Normalization_by_Evaluation.bel",
+          "line": 107,
+          "theorem": "reify",
+          "words": "reify has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2Advanced/Normalization_by_Evaluation.bel",
+          "line": 119,
+          "theorem": "emp_env",
+          "words": "emp_env has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2Advanced/Normalization_by_Evaluation.bel",
+          "line": 122,
+          "theorem": "nbe",
+          "words": "nbe has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2Advanced/Weak_Normalization.bel",
+          "line": 102,
+          "theorem": "halts_step",
+          "words": "halts_step has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2Advanced/Weak_Normalization.bel",
+          "line": 116,
+          "theorem": "bwd_closed",
+          "words": "bwd_closed has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2Advanced/Weak_Normalization.bel",
+          "line": 131,
+          "theorem": "reduce_halts",
+          "words": "reduce_halts has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2Advanced/Weak_Normalization.bel",
+          "line": 151,
+          "theorem": "lookup",
+          "words": "lookup has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2Advanced/Weak_Normalization.bel",
+          "line": 162,
+          "theorem": "main",
+          "words": "main has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2Advanced/Weak_Normalization.bel",
+          "line": 175,
+          "theorem": "weakNorm",
+          "words": "weakNorm has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 4
+    },
+    "arith": {
+      "level": "checked",
+      "label": "Checked",
+      "reasons": [],
+      "seconds": 1
+    },
+    "natural-deduction": {
+      "level": "checked",
+      "label": "Checked",
+      "reasons": [],
+      "seconds": 1
+    },
+    "bigstep-deterministic": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "eq.bel",
+          "line": 49,
+          "theorem": "subst_respects_eq",
+          "words": "subst_respects_eq is trusted (/ trust /): its totality is assumed, not checked."
+        }
+      ],
+      "seconds": 1
+    },
+    "small-step": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "subject-red.bel",
+          "line": 63,
+          "theorem": "tps",
+          "words": "tps has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 1
+    },
+    "count-var": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "cntvar-2.bel",
+          "line": 25,
+          "theorem": "plus",
+          "words": "plus has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cntvar-2.bel",
+          "line": 37,
+          "theorem": "cntV",
+          "words": "cntV has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cntvar-2.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "cntvar-crec.bel",
+          "line": 41,
+          "theorem": "cntV",
+          "words": "cntV has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cntvar-crec.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "cntvar-simple-crec.bel",
+          "line": 17,
+          "theorem": "plus",
+          "words": "plus has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cntvar-simple-crec.bel",
+          "line": 36,
+          "theorem": "cntV",
+          "words": "cntV has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cntvar-simple-crec.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "cntvar-simple.bel",
+          "line": 36,
+          "theorem": "cntV",
+          "words": "cntV has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cntvar-str.bel",
+          "line": 21,
+          "theorem": "plus",
+          "words": "plus has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cntvar-str.bel",
+          "line": 39,
+          "theorem": "cntV",
+          "words": "cntV has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cntvar-str.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "cntvar.bel",
+          "line": 34,
+          "theorem": "add",
+          "words": "add has 1 hole open."
+        },
+        {
+          "file": "cntvar.bel",
+          "line": 34,
+          "theorem": "add",
+          "words": "add has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cntvar.bel",
+          "line": 36,
+          "theorem": "count",
+          "words": "count has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cntvar.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        }
+      ],
+      "seconds": 1
+    },
+    "cut-elim": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "int-admit.bel",
+          "line": 6,
+          "theorem": "ca",
+          "words": "ca has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "test.cfg",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "cut-admit-cover.bel",
+          "line": 34,
+          "theorem": "ca",
+          "words": "ca has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cut-admit-cover.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        }
+      ],
+      "seconds": 1
+    },
+    "logrel": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "algeq-typing.bel",
+          "line": 421,
+          "theorem": "dtp1",
+          "words": "dtp1 has 1 hole open."
+        },
+        {
+          "file": "algeq-typing.bel",
+          "line": 445,
+          "theorem": "dtp2",
+          "words": "dtp2 has 1 hole open."
+        },
+        {
+          "file": "algeq-typing.bel",
+          "line": 531,
+          "theorem": "main",
+          "words": "main has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "weak-norm-total-products-explicit-typing.bel",
+          "line": 46,
+          "theorem": "halts_step",
+          "words": "halts_step has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "weak-norm-total-products-explicit-typing.bel",
+          "line": 52,
+          "theorem": "bwd_closed",
+          "words": "bwd_closed has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "weak-norm-total-products-explicit-typing.bel",
+          "line": 61,
+          "theorem": "reduce_halts",
+          "words": "reduce_halts has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "weak-norm-total-products-explicit-typing.bel",
+          "line": 95,
+          "theorem": "lookup",
+          "words": "lookup has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "weak-norm-total-products-explicit-typing.bel",
+          "line": 101,
+          "theorem": "pair_mstep1",
+          "words": "pair_mstep1 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "weak-norm-total-products-explicit-typing.bel",
+          "line": 109,
+          "theorem": "pair_mstep2",
+          "words": "pair_mstep2 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "weak-norm-total-products-explicit-typing.bel",
+          "line": 117,
+          "theorem": "mstep_trans",
+          "words": "mstep_trans has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "weak-norm-total-products-explicit-typing.bel",
+          "line": 125,
+          "theorem": "pair_halts",
+          "words": "pair_halts has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "weak-norm-total-products-explicit-typing.bel",
+          "line": 134,
+          "theorem": "main",
+          "words": "main has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "weak-norm-total-products-explicit-typing.bel",
+          "line": 152,
+          "theorem": "weakNorm",
+          "words": "weakNorm has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "weak-norm-under-binders-beta-only.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: File \"weak-norm-under-binders-beta-only.bel\", line 74, characters 2-7: Pattern matching failed"
+        },
+        {
+          "file": "weak-norm-under-binders-simplified.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: File \"weak-norm-under-binders-simplified.bel\", line 74, characters 2-7: Pattern matching failed"
+        },
+        {
+          "file": "weak-norm.bel",
+          "line": 116,
+          "theorem": "halts_step",
+          "words": "halts_step has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "weak-norm.bel",
+          "line": 129,
+          "theorem": "bwd_closed",
+          "words": "bwd_closed has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "weak-norm.bel",
+          "line": 143,
+          "theorem": "reduce_halts",
+          "words": "reduce_halts has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "weak-norm.bel",
+          "line": 163,
+          "theorem": "lookup",
+          "words": "lookup has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "weak-norm.bel",
+          "line": 174,
+          "theorem": "main",
+          "words": "main has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "weak-norm.bel",
+          "line": 187,
+          "theorem": "weakNorm",
+          "words": "weakNorm has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 9
+    },
+    "back": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "tc.bel",
+          "line": 63,
+          "theorem": "synth",
+          "words": "synth has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "tc.bel",
+          "line": 66,
+          "theorem": "check",
+          "words": "check has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 1
+    },
+    "cfg": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "fvnat-pt2.bel",
+          "line": 1,
+          "theorem": "free_var",
+          "words": "free_var has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "fvnat.cfg",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "test.cfg",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        }
+      ],
+      "seconds": 1
+    },
+    "church-rosser": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "equiv.bel",
+          "line": 7,
+          "theorem": "best_step",
+          "words": "best_step has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-lemmas-crec.bel",
+          "line": 10,
+          "theorem": "identity",
+          "words": "identity has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-lemmas-crec.bel",
+          "line": 28,
+          "theorem": "append",
+          "words": "append has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-cr-crec-cover.bel",
+          "line": 7,
+          "theorem": "subst",
+          "words": "subst has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-cr-crec-cover.bel",
+          "line": 47,
+          "theorem": "dia",
+          "words": "dia has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-cr-crec-cover.bel",
+          "line": 97,
+          "theorem": "strip_lemma",
+          "words": "strip_lemma has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-cr-crec-cover.bel",
+          "line": 115,
+          "theorem": "conf",
+          "words": "conf has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-cr-crec-cover.bel",
+          "line": 135,
+          "theorem": "cr",
+          "words": "cr has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ord-lemmas-crec.bel",
+          "line": 12,
+          "theorem": "appd",
+          "words": "appd has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ord-lemmas-crec.bel",
+          "line": 24,
+          "theorem": "lm1*",
+          "words": "lm1* has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ord-lemmas-crec.bel",
+          "line": 35,
+          "theorem": "apl1*",
+          "words": "apl1* has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ord-lemmas-crec.bel",
+          "line": 45,
+          "theorem": "apr1*",
+          "words": "apr1* has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "equiv-crec.bel",
+          "line": 8,
+          "theorem": "eq1",
+          "words": "eq1 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "equiv-crec.bel",
+          "line": 51,
+          "theorem": "eq2",
+          "words": "eq2 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "equiv-crec.bel",
+          "line": 82,
+          "theorem": "eq3",
+          "words": "eq3 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "equiv-crec.bel",
+          "line": 95,
+          "theorem": "eq4",
+          "words": "eq4 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "equiv-crec.bel",
+          "line": 113,
+          "theorem": "eq5",
+          "words": "eq5 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "equiv-crec.bel",
+          "line": 133,
+          "theorem": "sym_pconv",
+          "words": "sym_pconv has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "equiv-crec.bel",
+          "line": 160,
+          "theorem": "eq6",
+          "words": "eq6 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ord-cr-crec.bel",
+          "line": 9,
+          "theorem": "cr_ord",
+          "words": "cr_ord has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-cr-crec.bel",
+          "line": 7,
+          "theorem": "subst",
+          "words": "subst has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-cr-crec.bel",
+          "line": 43,
+          "theorem": "dia",
+          "words": "dia has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-cr-crec.bel",
+          "line": 174,
+          "theorem": "strip_lemma",
+          "words": "strip_lemma has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-cr-crec.bel",
+          "line": 192,
+          "theorem": "conf",
+          "words": "conf has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-cr-crec.bel",
+          "line": 212,
+          "theorem": "cr",
+          "words": "cr has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-cr.bel",
+          "line": 7,
+          "theorem": "subst",
+          "words": "subst has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-cr.bel",
+          "line": 40,
+          "theorem": "dia",
+          "words": "dia has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-cr.bel",
+          "line": 105,
+          "theorem": "strip_lemma",
+          "words": "strip_lemma has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-cr.bel",
+          "line": 123,
+          "theorem": "conf",
+          "words": "conf has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "par-cr.bel",
+          "line": 143,
+          "theorem": "cr",
+          "words": "cr has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ord-cr.bel",
+          "line": 9,
+          "theorem": "cr_ord",
+          "words": "cr_ord has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 3
+    },
+    "codatatypes": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "bisimulation/bisimulation.bel",
+          "line": 33,
+          "theorem": "sim_refl",
+          "words": "sim_refl has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "bisimulation/bisimulation.bel",
+          "line": 41,
+          "theorem": "sim_trans",
+          "words": "sim_trans has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "bisimulation/bisimulation.bel",
+          "line": 87,
+          "theorem": "bisim_refl",
+          "words": "bisim_refl has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "bisimulation/bisimulation.bel",
+          "line": 100,
+          "theorem": "bisim_trans",
+          "words": "bisim_trans has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "bisimulation/bisimulation.bel",
+          "line": 128,
+          "theorem": "bisim_sym",
+          "words": "bisim_sym has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "bisimulation/invariant.bel",
+          "line": 71,
+          "theorem": "invsym",
+          "words": "invsym has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "bisimulation/invariant.bel",
+          "line": 80,
+          "theorem": "simBisim",
+          "words": "simBisim has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe-total.bel",
+          "line": 61,
+          "theorem": "sim_refl",
+          "words": "sim_refl is trusted (/ trust /): its totality is assumed, not checked."
+        },
+        {
+          "file": "howes-method/howe-total.bel",
+          "line": 70,
+          "theorem": "sim_trans",
+          "words": "sim_trans is trusted (/ trust /): its totality is assumed, not checked."
+        },
+        {
+          "file": "howes-method/howe-total.bel",
+          "line": 193,
+          "theorem": "howe_subst_refl",
+          "words": "howe_subst_refl is trusted (/ trust /): its totality is assumed, not checked."
+        },
+        {
+          "file": "howes-method/howe-total.bel",
+          "line": 227,
+          "theorem": "howe_subst_var",
+          "words": "howe_subst_var is trusted (/ trust /): its totality is assumed, not checked."
+        },
+        {
+          "file": "howes-method/howe-total.bel",
+          "line": 468,
+          "theorem": "down_closed",
+          "words": "down_closed is trusted (/ trust /): its totality is assumed, not checked."
+        },
+        {
+          "file": "howes-method/howe-total.bel",
+          "line": 508,
+          "theorem": "howe_sim",
+          "words": "howe_sim is trusted (/ trust /): its totality is assumed, not checked."
+        },
+        {
+          "file": "howes-method/howe-total.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 62,
+          "theorem": "sim_refl",
+          "words": "sim_refl has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 69,
+          "theorem": "sim_trans",
+          "words": "sim_trans has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 91,
+          "theorem": "sim_osim",
+          "words": "sim_osim has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 95,
+          "theorem": "osim_refl",
+          "words": "osim_refl has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 99,
+          "theorem": "osim_trans",
+          "words": "osim_trans has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 106,
+          "theorem": "osim_cus",
+          "words": "osim_cus has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 141,
+          "theorem": "howe_osim_trans",
+          "words": "howe_osim_trans has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 155,
+          "theorem": "howe_refl",
+          "words": "howe_refl has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 168,
+          "theorem": "osim_howe",
+          "words": "osim_howe has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 172,
+          "theorem": "sim_howe",
+          "words": "sim_howe has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 183,
+          "theorem": "howe_subst_refl",
+          "words": "howe_subst_refl has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 188,
+          "theorem": "howe_ren",
+          "words": "howe_ren has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 207,
+          "theorem": "howe_subst_wkn",
+          "words": "howe_subst_wkn has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 215,
+          "theorem": "howe_subst_var",
+          "words": "howe_subst_var has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 230,
+          "theorem": "howe_subst",
+          "words": "howe_subst has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 265,
+          "theorem": "howe_ev_abs",
+          "words": "howe_ev_abs has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 274,
+          "theorem": "howe_ev_unit",
+          "words": "howe_ev_unit has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 278,
+          "theorem": "howe_ev_nil",
+          "words": "howe_ev_nil has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 289,
+          "theorem": "howe_ev_cons",
+          "words": "howe_ev_cons has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 295,
+          "theorem": "abs_sim_trans",
+          "words": "abs_sim_trans has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 302,
+          "theorem": "sim_lam",
+          "words": "sim_lam has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 308,
+          "theorem": "sim_cons",
+          "words": "sim_cons has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 317,
+          "theorem": "ev_value",
+          "words": "ev_value has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 326,
+          "theorem": "ev_det",
+          "words": "ev_det has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 351,
+          "theorem": "ev_val",
+          "words": "ev_val has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 357,
+          "theorem": "ev_sim'",
+          "words": "ev_sim' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 365,
+          "theorem": "ev_sim",
+          "words": "ev_sim has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 381,
+          "theorem": "fix_sim",
+          "words": "fix_sim has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 391,
+          "theorem": "case_nil_sim",
+          "words": "case_nil_sim has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 401,
+          "theorem": "case_cons_sim",
+          "words": "case_cons_sim has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 415,
+          "theorem": "ev_sim_cons",
+          "words": "ev_sim_cons has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 422,
+          "theorem": "down_closed",
+          "words": "down_closed has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 473,
+          "theorem": "howe_sim",
+          "words": "howe_sim has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 482,
+          "theorem": "howe_osim",
+          "words": "howe_osim has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 503,
+          "theorem": "ev1",
+          "words": "ev1 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 508,
+          "theorem": "howe_cong_app",
+          "words": "howe_cong_app has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 513,
+          "theorem": "sim_cong_app",
+          "words": "sim_cong_app has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 517,
+          "theorem": "sim_lemma2",
+          "words": "sim_lemma2 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 525,
+          "theorem": "sim_lemma1",
+          "words": "sim_lemma1 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "howes-method/howe.bel",
+          "line": 539,
+          "theorem": "sim_two_succ_one",
+          "words": "sim_two_succ_one has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "tofte-hoas.bel",
+          "line": 24,
+          "theorem": "unfold",
+          "words": "unfold has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "tofte-hoas.bel",
+          "line": 28,
+          "theorem": "lookup",
+          "words": "lookup has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "tofte-hoas.bel",
+          "line": 35,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 8
+    },
+    "compile": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "cpm/ceval-sound.bel",
+          "line": 24,
+          "theorem": "csd",
+          "words": "csd has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cpm/ceval-sound.bel",
+          "line": 97,
+          "theorem": "ceval_sound",
+          "words": "ceval_sound has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "debruijn/map-eval.bel",
+          "line": 18,
+          "theorem": "map_eval",
+          "words": "map_eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "debruijn/test.cfg",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "debruijn1/map-eval.bel",
+          "line": 17,
+          "theorem": "map_eval",
+          "words": "map_eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "debruijn1/map-eval.bel",
+          "line": 51,
+          "theorem": "map_eval'",
+          "words": "map_eval' has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 2
+    },
+    "copy": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "copy.bel",
+          "line": 55,
+          "theorem": "mkTm",
+          "words": "mkTm has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 1
+    },
+    "cpp13": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "cc.bel",
+          "line": 221,
+          "theorem": "cc'",
+          "words": "cc' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cc.bel",
+          "line": 266,
+          "theorem": "cc",
+          "words": "cc has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cchoist.bel",
+          "line": 136,
+          "theorem": "weaken",
+          "words": "weaken has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cchoist.bel",
+          "line": 144,
+          "theorem": "extend",
+          "words": "extend has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cchoist.bel",
+          "line": 154,
+          "theorem": "lookup",
+          "words": "lookup has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cchoist.bel",
+          "line": 174,
+          "theorem": "lookupVars",
+          "words": "lookupVars has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cchoist.bel",
+          "line": 198,
+          "theorem": "extendEnv",
+          "words": "extendEnv has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cchoist.bel",
+          "line": 206,
+          "theorem": "reify",
+          "words": "reify has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cchoist.bel",
+          "line": 241,
+          "theorem": "append",
+          "words": "append has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cchoist.bel",
+          "line": 256,
+          "theorem": "append_nil",
+          "words": "append_nil has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cchoist.bel",
+          "line": 265,
+          "theorem": "weakenEnv1",
+          "words": "weakenEnv1 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cchoist.bel",
+          "line": 277,
+          "theorem": "weakenEnv2",
+          "words": "weakenEnv2 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cchoist.bel",
+          "line": 297,
+          "theorem": "hcc",
+          "words": "hcc has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cchoist.bel",
+          "line": 357,
+          "theorem": "hoist_cc",
+          "words": "hoist_cc has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 3
+    },
+    "equal": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "alg-equal-ctxrel.bel",
+          "line": 75,
+          "theorem": "ref'",
+          "words": "ref' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "alg-equal-ctxrel.bel",
+          "line": 102,
+          "theorem": "trans",
+          "words": "trans has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "alg-equal-ctxrel.bel",
+          "line": 190,
+          "theorem": "exCRel",
+          "words": "exCRel has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "alg-equal-ctxrel.bel",
+          "line": 203,
+          "theorem": "exTRelV",
+          "words": "exTRelV has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "alg-equal-ctxrel.bel",
+          "line": 214,
+          "theorem": "exTRel",
+          "words": "exTRel has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "alg-equal-ctxrel.bel",
+          "line": 234,
+          "theorem": "unique",
+          "words": "unique has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "alg-equal-ctxrel.bel",
+          "line": 293,
+          "theorem": "trelImpliesTdCxt",
+          "words": "trelImpliesTdCxt has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "alg-equal-ctxrel.bel",
+          "line": 304,
+          "theorem": "exTRelV'",
+          "words": "exTRelV' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "alg-equal-ctxrel.bel",
+          "line": 316,
+          "theorem": "exTRel'",
+          "words": "exTRel' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "alg-equal-ctxrel.bel",
+          "line": 338,
+          "theorem": "unique'",
+          "words": "unique' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "alg-equal-ctxrel.bel",
+          "line": 362,
+          "theorem": "ceq",
+          "words": "ceq has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "alg-equal-ctxrel.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "alg-equal-datatypes-adeq.bel",
+          "line": 116,
+          "theorem": "aeq_str",
+          "words": "aeq_str has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "alg-equal-datatypes-adeq.bel",
+          "line": 143,
+          "theorem": "caeq",
+          "words": "caeq has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "alg-equal-datatypes-adeq.bel",
+          "line": 150,
+          "theorem": "aeq_wk",
+          "words": "aeq_wk has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "alg-equal-datatypes-adeq.bel",
+          "line": 180,
+          "theorem": "saeq",
+          "words": "saeq has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "alg-equal-datatypes.bel",
+          "line": 62,
+          "theorem": "trans'",
+          "words": "trans' has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 3
+    },
+    "fol": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "fol.bel",
+          "line": 4,
+          "theorem": "identity",
+          "words": "identity has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "fol.bel",
+          "line": 8,
+          "theorem": "identity''",
+          "words": "identity'' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "fol.bel",
+          "line": 12,
+          "theorem": "identity'",
+          "words": "identity' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "fol.bel",
+          "line": 16,
+          "theorem": "curry",
+          "words": "curry has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "fol.bel",
+          "line": 24,
+          "theorem": "uncurry",
+          "words": "uncurry has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "fol.bel",
+          "line": 32,
+          "theorem": "curry'",
+          "words": "curry' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "fol.bel",
+          "line": 40,
+          "theorem": "uncurry'",
+          "words": "uncurry' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "fol.bel",
+          "line": 48,
+          "theorem": "split",
+          "words": "split has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "fol.bel",
+          "line": 58,
+          "theorem": "join",
+          "words": "join has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 1
+    },
+    "free-vars": {
+      "level": "checked",
+      "label": "Checked",
+      "reasons": [],
+      "seconds": 1
+    },
+    "freshml": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "cconv-cheney.bel",
+          "line": 25,
+          "theorem": "cconv",
+          "words": "cconv has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cconv-cheney.bel",
+          "line": 47,
+          "theorem": "cconv_main",
+          "words": "cconv_main has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "conv-untyped.bel",
+          "line": 26,
+          "theorem": "conv",
+          "words": "conv has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "conv-untyped.bel",
+          "line": 35,
+          "theorem": "convv",
+          "words": "convv has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cps-popl-tutorial2-crec.bel",
+          "line": 60,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "debruijn-1.bel",
+          "line": 71,
+          "theorem": "db2vhoas",
+          "words": "db2vhoas has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "debruijn-1.bel",
+          "line": 85,
+          "theorem": "db2hoas",
+          "words": "db2hoas has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "debruijn-1.bel",
+          "line": 94,
+          "theorem": "tohoas",
+          "words": "tohoas has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "debruijn-1.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "debruijn-1a.bel",
+          "line": 46,
+          "theorem": "vhoas2db",
+          "words": "vhoas2db has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "debruijn-1a.bel",
+          "line": 69,
+          "theorem": "hoas2db",
+          "words": "hoas2db has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "debruijn-1a.bel",
+          "line": 83,
+          "theorem": "todbruijn",
+          "words": "todbruijn has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ucconv-total.bel",
+          "line": 144,
+          "theorem": "convert",
+          "words": "convert has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 2
+    },
+    "higher-order": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "jpath.bel",
+          "line": 42,
+          "theorem": "fwd",
+          "words": "fwd has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 1
+    },
+    "improve": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "eta.bel",
+          "line": 7,
+          "theorem": "test",
+          "words": "test has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "eta.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "recon.bel",
+          "line": 21,
+          "theorem": "copy",
+          "words": "copy has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "recon.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        }
+      ],
+      "seconds": 1
+    },
+    "lincx": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "context_functions.bel",
+          "line": 49,
+          "theorem": "helper_eqeq2",
+          "words": "helper_eqeq2 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "context_functions.bel",
+          "line": 57,
+          "theorem": "ctx_eq_join",
+          "words": "ctx_eq_join has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "context_functions.bel",
+          "line": 66,
+          "theorem": "ctx_eq_unr",
+          "words": "ctx_eq_unr has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "context_functions.bel",
+          "line": 75,
+          "theorem": "ctx_eq_unrest",
+          "words": "ctx_eq_unrest has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "context_functions.bel",
+          "line": 84,
+          "theorem": "ctx_unrest_unr",
+          "words": "ctx_unrest_unr has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "context_functions.bel",
+          "line": 97,
+          "theorem": "ctx_unr_unrest",
+          "words": "ctx_unr_unrest has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "context_functions.bel",
+          "line": 110,
+          "theorem": "is_unr_mer",
+          "words": "is_unr_mer has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "context_functions.bel",
+          "line": 126,
+          "theorem": "unrest_repeat",
+          "words": "unrest_repeat has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "context_functions.bel",
+          "line": 140,
+          "theorem": "unrest_unique",
+          "words": "unrest_unique has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "context_functions.bel",
+          "line": 171,
+          "theorem": "ue_helper1",
+          "words": "ue_helper1 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "context_functions.bel",
+          "line": 176,
+          "theorem": "ue_helper2",
+          "words": "ue_helper2 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "context_functions.bel",
+          "line": 184,
+          "theorem": "unrest_exist",
+          "words": "unrest_exist has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 6,
+          "theorem": "bin_join_comm",
+          "words": "bin_join_comm has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 17,
+          "theorem": "ctxjoincomm",
+          "words": "ctxjoincomm has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 45,
+          "theorem": "exist_and",
+          "words": "exist_and has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 90,
+          "theorem": "lemma1_2a",
+          "words": "lemma1_2a has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 132,
+          "theorem": "helper1_2b",
+          "words": "helper1_2b has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 163,
+          "theorem": "bin_join_eqnil",
+          "words": "bin_join_eqnil has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 170,
+          "theorem": "bin_join_assoc",
+          "words": "bin_join_assoc has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 279,
+          "theorem": "lemma1_2b",
+          "words": "lemma1_2b has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 353,
+          "theorem": "ctxjoinasso1",
+          "words": "ctxjoinasso1 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 370,
+          "theorem": "ctxjoinasso2",
+          "words": "ctxjoinasso2 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 386,
+          "theorem": "ctxjoinunreq",
+          "words": "ctxjoinunreq has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 432,
+          "theorem": "ctxjoinunreqb",
+          "words": "ctxjoinunreqb has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 444,
+          "theorem": "ctxjoinmer",
+          "words": "ctxjoinmer has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 487,
+          "theorem": "helper1_6a",
+          "words": "helper1_6a has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 491,
+          "theorem": "helper1_6b",
+          "words": "helper1_6b has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 498,
+          "theorem": "lemma1_6a",
+          "words": "lemma1_6a has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 513,
+          "theorem": "lemma1_6b",
+          "words": "lemma1_6b has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 521,
+          "theorem": "lemma1_6c",
+          "words": "lemma1_6c has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 533,
+          "theorem": "lemma1_6d",
+          "words": "lemma1_6d has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 544,
+          "theorem": "is_unr_join",
+          "words": "is_unr_join has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 564,
+          "theorem": "is_unr_joinb",
+          "words": "is_unr_joinb has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 592,
+          "theorem": "is_unr_join_comm",
+          "words": "is_unr_join_comm has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "lemma1.bel",
+          "line": 597,
+          "theorem": "is_unr_join_commb",
+          "words": "is_unr_join_commb has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "substitution_functions.bel",
+          "line": 6,
+          "theorem": "transfer",
+          "words": "transfer has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "substitution_functions.bel",
+          "line": 17,
+          "theorem": "sstu_helper1",
+          "words": "sstu_helper1 has 2 holes open."
+        },
+        {
+          "file": "substitution_functions.bel",
+          "line": 17,
+          "theorem": "sstu_helper1",
+          "words": "sstu_helper1 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "substitution_functions.bel",
+          "line": 59,
+          "theorem": "sstu_helper2_1",
+          "words": "sstu_helper2_1 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "substitution_functions.bel",
+          "line": 65,
+          "theorem": "sstu_helper2",
+          "words": "sstu_helper2 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "substitution_functions.bel",
+          "line": 102,
+          "theorem": "unr_uniqueness",
+          "words": "unr_uniqueness has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "substitution_functions.bel",
+          "line": 132,
+          "theorem": "sstu_helper4",
+          "words": "sstu_helper4 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "substitution_functions.bel",
+          "line": 141,
+          "theorem": "sim_subst_tp_unr",
+          "words": "sim_subst_tp_unr has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "subst_split.bel",
+          "line": 10,
+          "theorem": "subst_split_h1",
+          "words": "subst_split_h1 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "subst_split.bel",
+          "line": 29,
+          "theorem": "subst_split_h2",
+          "words": "subst_split_h2 has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "subst_split.bel",
+          "line": 53,
+          "theorem": "subst_split",
+          "words": "subst_split has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 5
+    },
+    "lp-horn": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "uni-sound-crec.bel",
+          "line": 48,
+          "theorem": "ss_sound",
+          "words": "ss_sound has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "uni-complete-crec.bel",
+          "line": 11,
+          "theorem": "cmpcs",
+          "words": "cmpcs has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "uni-complete-crec.bel",
+          "line": 35,
+          "theorem": "cmpai",
+          "words": "cmpai has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "iscan.bel",
+          "line": 7,
+          "theorem": "iscan",
+          "words": "iscan has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "iscan.bel",
+          "line": 37,
+          "theorem": "isatm",
+          "words": "isatm has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "iscan.bel",
+          "line": 58,
+          "theorem": "iscan_thm",
+          "words": "iscan_thm has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 1
+    },
+    "mini-ml": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "clos-eval.bel",
+          "line": 45,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "clos-eval.bel",
+          "line": 63,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "clos-eval.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "eval-sub-1-explicit.bel",
+          "line": 29,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "eval-sub-1.bel",
+          "line": 28,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "eval-sub-explicit.bel",
+          "line": 21,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "eval-sub-explicit.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "eval-sub.bel",
+          "line": 19,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "eval-sub.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        }
+      ],
+      "seconds": 1
+    },
+    "path": {
+      "level": "checked",
+      "label": "Checked",
+      "reasons": [],
+      "seconds": 2
+    },
+    "polylam": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "normal.bel",
+          "line": 66,
+          "theorem": "norm",
+          "words": "norm has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normal.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        }
+      ],
+      "seconds": 1
+    },
+    "popl12": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "clos-eval.bel",
+          "line": 40,
+          "theorem": "test",
+          "words": "test has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "clos-eval.bel",
+          "line": 44,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "clos-eval.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "closconv.bel",
+          "line": 32,
+          "theorem": "addProjs",
+          "words": "addProjs has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "closconv.bel",
+          "line": 50,
+          "theorem": "ctxToEnv",
+          "words": "ctxToEnv has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "closconv.bel",
+          "line": 58,
+          "theorem": "conv",
+          "words": "conv has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "nbe.bel",
+          "line": 94,
+          "theorem": "reflect",
+          "words": "reflect is trusted (/ trust /): its totality is assumed, not checked."
+        },
+        {
+          "file": "nbe.bel",
+          "line": 102,
+          "theorem": "extendSem",
+          "words": "extendSem is trusted (/ trust /): its totality is assumed, not checked."
+        },
+        {
+          "file": "nbe.bel",
+          "line": 112,
+          "theorem": "reify",
+          "words": "reify is trusted (/ trust /): its totality is assumed, not checked."
+        },
+        {
+          "file": "normeval-abbrev.bel",
+          "line": 45,
+          "theorem": "extendSub",
+          "words": "extendSub has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-abbrev.bel",
+          "line": 56,
+          "theorem": "nsubst",
+          "words": "nsubst has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-abbrev.bel",
+          "line": 69,
+          "theorem": "nosubst",
+          "words": "nosubst has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-abbrev.bel",
+          "line": 87,
+          "theorem": "subst",
+          "words": "subst has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-abbrev.bel",
+          "line": 99,
+          "theorem": "weaken",
+          "words": "weaken has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-abbrev.bel",
+          "line": 106,
+          "theorem": "extend",
+          "words": "extend has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-abbrev.bel",
+          "line": 114,
+          "theorem": "id",
+          "words": "id has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-abbrev.bel",
+          "line": 117,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-abbrev.bel",
+          "line": 135,
+          "theorem": "reflect",
+          "words": "reflect has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-abbrev.bel",
+          "line": 142,
+          "theorem": "extendSem",
+          "words": "extendSem has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-abbrev.bel",
+          "line": 150,
+          "theorem": "reify",
+          "words": "reify has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-abbrev.bel",
+          "line": 161,
+          "theorem": "initialMap",
+          "words": "initialMap has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-abbrev.bel",
+          "line": 164,
+          "theorem": "nbe",
+          "words": "nbe has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-subst.bel",
+          "line": 47,
+          "theorem": "subst",
+          "words": "subst has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-subst.bel",
+          "line": 59,
+          "theorem": "extend",
+          "words": "extend has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-subst.bel",
+          "line": 66,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-subst.bel",
+          "line": 84,
+          "theorem": "reflect",
+          "words": "reflect has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-subst.bel",
+          "line": 92,
+          "theorem": "extendSem",
+          "words": "extendSem has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-subst.bel",
+          "line": 100,
+          "theorem": "reify",
+          "words": "reify has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-subst.bel",
+          "line": 112,
+          "theorem": "initialMap",
+          "words": "initialMap has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval-subst.bel",
+          "line": 115,
+          "theorem": "nbe",
+          "words": "nbe has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval.bel",
+          "line": 122,
+          "theorem": "reflect",
+          "words": "reflect has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval.bel",
+          "line": 131,
+          "theorem": "extendSem",
+          "words": "extendSem has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval.bel",
+          "line": 141,
+          "theorem": "reify",
+          "words": "reify has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval.bel",
+          "line": 153,
+          "theorem": "initialMap",
+          "words": "initialMap has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "normeval.bel",
+          "line": 157,
+          "theorem": "nbe",
+          "words": "nbe has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 3
+    },
+    "poplmark": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "pearl.bel",
+          "line": 111,
+          "theorem": "trans",
+          "words": "trans is trusted (/ trust /): its totality is assumed, not checked."
+        },
+        {
+          "file": "poplmark.bel",
+          "line": 78,
+          "theorem": "refl",
+          "words": "refl has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 1
+    },
+    "poplmark-reloaded": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "terms_def.bel",
+          "line": 81,
+          "theorem": "subst_mred",
+          "words": "subst_mred is trusted (/ trust /): its totality is assumed, not checked."
+        }
+      ],
+      "seconds": 4
+    },
+    "poplmark-reloaded-sums": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "terms_def.bel",
+          "line": 125,
+          "theorem": "subst_mred",
+          "words": "subst_mred is trusted (/ trust /): its totality is assumed, not checked."
+        },
+        {
+          "file": "2a_prop_SN.bel",
+          "line": 7,
+          "theorem": "renameSN",
+          "words": "renameSN has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2a_prop_SN.bel",
+          "line": 18,
+          "theorem": "renameSNe",
+          "words": "renameSNe has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2a_prop_SN.bel",
+          "line": 28,
+          "theorem": "renameSNRed",
+          "words": "renameSNRed has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2a_prop_SN.bel",
+          "line": 53,
+          "theorem": "anti_renameSNe",
+          "words": "anti_renameSNe has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2a_prop_SN.bel",
+          "line": 68,
+          "theorem": "anti_renameSNRed",
+          "words": "anti_renameSNRed has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2a_prop_SN.bel",
+          "line": 92,
+          "theorem": "anti_renameSN",
+          "words": "anti_renameSN has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2b_sn.bel",
+          "line": 34,
+          "theorem": "rename_red",
+          "words": "rename_red has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2b_sn.bel",
+          "line": 46,
+          "theorem": "rename_DS",
+          "words": "rename_DS has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2b_sn.bel",
+          "line": 57,
+          "theorem": "rename_redS",
+          "words": "rename_redS has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2b_sn.bel",
+          "line": 137,
+          "theorem": "fundamental_lemma",
+          "words": "fundamental_lemma has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "2b_sn.bel",
+          "line": 161,
+          "theorem": "main_ds",
+          "words": "main_ds has no totality declaration, so Beluga does not check that it terminates."
+        }
+      ],
+      "seconds": 9
+    },
+    "tapl": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "ch3+arith+leq/evaluation.bel",
+          "line": 169,
+          "theorem": "det",
+          "words": "det has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3+arith+leq/evaluation.bel",
+          "line": 273,
+          "theorem": "lemma_val",
+          "words": "lemma_val has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3+arith+leq/evaluation.bel",
+          "line": 305,
+          "theorem": "unique",
+          "words": "unique has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3+arith+leq/interpreter.bel",
+          "line": 28,
+          "theorem": "small_step",
+          "words": "small_step has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3+arith+leq/interpreter.bel",
+          "line": 97,
+          "theorem": "mstep",
+          "words": "mstep has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3+arith+leq/interpreter.bel",
+          "line": 120,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3+arith+leq/interpreter.bel",
+          "line": 189,
+          "theorem": "infer",
+          "words": "infer has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3+arith+leq/interpreter-cont.bel",
+          "line": 7,
+          "theorem": "small_step_cont",
+          "words": "small_step_cont has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3+arith+leq/interpreter-cont.bel",
+          "line": 61,
+          "theorem": "mstep'",
+          "words": "mstep' has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3+arith+leq/sources.cfg",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "ch3+arith+leq/test.cfg",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "ch3+arith/det.bel",
+          "line": 75,
+          "theorem": "det",
+          "words": "det has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3+arith/evaluation-corrected.bel",
+          "line": 153,
+          "theorem": "det",
+          "words": "det has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3+arith/evaluation-corrected.bel",
+          "line": 204,
+          "theorem": "lemma_val",
+          "words": "lemma_val has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3+arith/evaluation-corrected.bel",
+          "line": 236,
+          "theorem": "unique",
+          "words": "unique has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3+arith/big-step.bel",
+          "line": 80,
+          "theorem": "vself",
+          "words": "vself has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3+arith/evaluator-small-step.bel",
+          "line": 103,
+          "theorem": "mstep",
+          "words": "mstep has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3/evaluation.bel",
+          "line": 61,
+          "theorem": "det",
+          "words": "det has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3/evaluation.bel",
+          "line": 145,
+          "theorem": "unique",
+          "words": "unique has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3/evaluation-2.bel",
+          "line": 65,
+          "theorem": "det",
+          "words": "det has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch3/evaluation-2.bel",
+          "line": 140,
+          "theorem": "unique",
+          "words": "unique has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch14.bel",
+          "line": 70,
+          "theorem": "tps",
+          "words": "tps has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch6/evaluator.bel",
+          "line": 18,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "ch6/evaluator.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        }
+      ],
+      "seconds": 6
+    },
+    "typed-compilation": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "cconv-cheney.bel",
+          "line": 25,
+          "theorem": "cconv",
+          "words": "cconv has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cconv-cheney.bel",
+          "line": 46,
+          "theorem": "cconv_main",
+          "words": "cconv_main has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cps-popl-tutorial1-crec.bel",
+          "line": 32,
+          "theorem": "cps",
+          "words": "cps has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cps-popl-tutorial1-crec.bel",
+          "line": 43,
+          "theorem": "cpse",
+          "words": "cpse has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cps-popl-tutorial2-crec.bel",
+          "line": 29,
+          "theorem": "cps",
+          "words": "cps has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cps-popl-tutorial2-crec.bel",
+          "line": 40,
+          "theorem": "cpse",
+          "words": "cpse has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "cps-popl-tutorial2-crec.bel",
+          "line": 56,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "debruijn.bel",
+          "line": 31,
+          "theorem": "vhoas2db",
+          "words": "vhoas2db has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "debruijn.bel",
+          "line": 44,
+          "theorem": "hoas2db",
+          "words": "hoas2db has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "debruijn.bel",
+          "line": 55,
+          "theorem": "db2vhoas",
+          "words": "db2vhoas has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "debruijn.bel",
+          "line": 69,
+          "theorem": "db2hoas",
+          "words": "db2hoas has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "debruijn.bel",
+          "line": 78,
+          "theorem": "tohoas",
+          "words": "tohoas has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "debruijn.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "term-typed.bel",
+          "line": 19,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "term-typed.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        }
+      ],
+      "seconds": 2
+    },
+    "typed-eval": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "tpeval-explicit.bel",
+          "line": 23,
+          "theorem": "equal",
+          "words": "equal has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "tpeval-explicit.bel",
+          "line": 46,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "tpeval-explicit.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "tpeval-val.bel",
+          "line": 50,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "tpeval.bel",
+          "line": 23,
+          "theorem": "equal",
+          "words": "equal has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "tpeval.bel",
+          "line": 41,
+          "theorem": "eval",
+          "words": "eval has 1 hole open."
+        },
+        {
+          "file": "tpeval.bel",
+          "line": 41,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "tpeval.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        },
+        {
+          "file": "tpeval2.bel",
+          "line": 25,
+          "theorem": "add",
+          "words": "add has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "tpeval2.bel",
+          "line": 35,
+          "theorem": "logical_and",
+          "words": "logical_and has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "tpeval2.bel",
+          "line": 44,
+          "theorem": "eval",
+          "words": "eval has no totality declaration, so Beluga does not check that it terminates."
+        },
+        {
+          "file": "tpeval2.bel",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        }
+      ],
+      "seconds": 1
+    },
+    "unique": {
+      "level": "checked",
+      "label": "Checked",
+      "reasons": [],
+      "seconds": 1
+    },
+    "classical-processes": {
+      "level": "types",
+      "label": "Types only",
+      "reasons": [
+        {
+          "file": "cp.cfg",
+          "line": null,
+          "theorem": null,
+          "words": "With coverage checked everywhere, Beluga refuses it: Error: ######   COVERAGE FAILURE: Case expression doesn't cover: ###### ##       CASE(S) NOT COVERED:"
+        }
+      ],
+      "seconds": 5
+    },
+    "harmony": {
+      "level": "checked",
+      "label": "Checked",
+      "reasons": [],
+      "seconds": 8
+    }
+  }
+}

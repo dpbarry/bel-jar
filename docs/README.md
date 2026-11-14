@@ -16,6 +16,7 @@ Agent rules and commands: [`AGENTS.md`](../AGENTS.md), [`.cursor/rules/`](../.cu
 | [ORCA.md](ORCA.md) | Proof search — what it is, the 32.1%, how to run it |
 | [HARPOON.md](HARPOON.md) | Proving surface — states, invariants, how to change it |
 | [edit-history.md](edit-history.md) | Undo/redo contract, and the budgets that keep the stack persistable |
+| [LIBRARY.md](LIBRARY.md) | The Library: records (the bundled ones from `library/catalog.json`, and published projects), the Fundamentals, the census and why a bundled record never says Failed, home's Library view and a record's page, the editor's panel and window, the public reads |
 | [MARKETPLACE.md](MARKETPLACE.md) | Publishing and verification (plan phase 06). §1 the verdict: Checked, Types only, Failed, what each means, and why Beluga's own termination check is not enough for Checked |
 | [PERSIST.md](PERSIST.md) | ⭐ **Read before storing anything.** Where everything BelJar remembers lives: one store, the settings and device tables, projects on opaque ids, concurrency, and sync against a reference server |
 

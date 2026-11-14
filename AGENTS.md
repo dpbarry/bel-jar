@@ -37,6 +37,8 @@ npm run probe:harpoon     # deep: the manual proving surface (~10s)
 npm run probe:holes       # deep: the Harpoon holes panel (~8s)
 npm run probe:cases       # deep: case completion, ghosts arriving unasked, accept in every style, decline (in `probe`)
 npm run probe:builds      # Settings > Beluga > Build version: each build chosen in the row, the editor checking on it (in `probe`)
+npm run probe:library     # the Library: home's view, a record, a copy, the editor's panel and window, the palette (in `probe`; docs/LIBRARY.md)
+npm run library:census    # every bundled record checked as the verifier checks, to library/verdicts.json; then npm run library:refresh
 npm run probe:kit         # the kit page (dev/kit.html): every component, one screenshot per theme (not in `probe`)
 npm run probe:migration   # the next stored format, rehearsed: old tab, new tab, no flash (in `probe`)
 npm run probe:notices     # the bell: a run finished elsewhere, a suite changing colour (in `probe`; docs/UI.md §3)
@@ -94,7 +96,7 @@ the browser runs Wasm, the JS build (release profile) where it cannot; Settings 
 version chooses. One table, `js/beluga/beluga-client.js` `BUILDS`, names every build's file.
 Migrations applied remotely: 0001 and 0002 (2026-09-28), 0003 sessions and deletions (2026-10-04),
 0004 tables stored by key and 0005 the account's count (2026-10-05, each after
-`npm run backup:rehearse` kept every row of a fresh export), 0006 links (2026-11-01, the same way). 0007 collaborators (members, invites, join_links), 0008 submissions (the verifier's queue) and 0009 listings (publishing), all additive (2026-11-12, by Dean). A local `npm run dev` applies new migrations only when it starts: one already running answers "Couldn’t reach the cloud" for a table it lacks until restarted.
+`npm run backup:rehearse` kept every row of a fresh export), 0006 links (2026-11-01, the same way). 0007 collaborators (members, invites, join_links), 0008 submissions (the verifier's queue) and 0009 listings (publishing), all additive (2026-11-12, by Dean). ⛔ 0010 notices (verdicts in the bell, docs/MARKETPLACE.md §5) is additive and NOT yet applied: apply it before the push that carries it. A local `npm run dev` applies new migrations only when it starts: one already running answers "Couldn’t reach the cloud" for a table it lacks until restarted.
 **The verifier** (docs/MARKETPLACE.md §2): `scripts/verifier/verifier.mjs` is the program the Pi runs (BELJAR_URL, VERIFIER_SECRET); the Worker side is `server/verifier.mjs`, there only once `npx wrangler secret put VERIFIER_SECRET` has set the secret; `tests/test-verifier-beluga.mjs` runs it end to end, and `node scratch/probes/probe-publish.mjs` publishes in Chrome and runs it once.
 ⛔ A migration that rebuilds tables is rehearsed first: `npm run backup:export`, then
 `npm run backup:rehearse` (the export restored locally, every pending migration applied, no table

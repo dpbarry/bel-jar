@@ -20,8 +20,35 @@
 import {
   sha256, normalizeManifest, isHash, versionsLimit, QUOTA,
   SHARE_LIMIT, SHARE_BYTES, isShareId, newShareId, shareVersion, shareOrder, shareView,
-  MEMBER_LIMIT, normalizeHandle, submissionView, normalizeListing, listingView,
+  MEMBER_LIMIT, normalizeHandle, submissionView, normalizeListing, listingView, libraryEntry, LIBRARY_LIMIT,
+  NOTICE_LIMIT, verdictFacts, noticeView, noticeIds,
 } from '../js/persist/sync/protocol.mjs';
+
+/**
+ * A verdict reaches everyone on its project (docs/MARKETPLACE.md §5): one row
+ * of `notices` each, the owner and the members, written when the verifier
+ * posts it (server/verifier.mjs); each account keeps its newest NOTICE_LIMIT.
+ * Nothing when the submission or its project is gone.
+ */
+export async function noticeVerdict(db, { submission, verdict, at, makeId = newShareId }) {
+  const sub = await db.prepare('SELECT project, version FROM submissions WHERE id = ?').bind(submission).first();
+  if (!sub) return 0;
+  const p = await db.prepare('SELECT owner FROM projects WHERE id = ?').bind(sub.project).first();
+  if (!p) return 0;
+  const m = await db.prepare('SELECT account FROM members WHERE project = ?').bind(sub.project).all();
+  const l = await db.prepare('SELECT title FROM listings WHERE project = ?').bind(sub.project).first();
+  const facts = JSON.stringify(verdictFacts({ version: sub.version, verdict, title: l ? l.title : null }));
+  const people = [...new Set([p.owner, ...m.results.map((r) => r.account)])];
+  const stmts = [];
+  for (const account of people) {
+    stmts.push(db.prepare('INSERT INTO notices (id, account, project, facts, created_at, read_at) VALUES (?, ?, ?, ?, ?, NULL)')
+      .bind(makeId(), account, sub.project, facts, at));
+    stmts.push(db.prepare('DELETE FROM notices WHERE account = ? AND id NOT IN '
+      + '(SELECT id FROM notices WHERE account = ? ORDER BY created_at DESC, id LIMIT ?)').bind(account, account, NOTICE_LIMIT));
+  }
+  await db.batch(stmts);
+  return people.length;
+}
 
 // What one request may carry. Generous for proofs; small enough that no
 // single request can make the Worker run long.
@@ -354,6 +381,9 @@ export function createSyncStore(o) {
                 + '(SELECT 1 FROM versions WHERE project = ? AND version = ? AND deleted = 1 AND commit_id = ?)').bind(pid, pid, req.base + 1, req.id),
               db.prepare('DELETE FROM join_links WHERE project = ? AND EXISTS '
                 + '(SELECT 1 FROM versions WHERE project = ? AND version = ? AND deleted = 1 AND commit_id = ?)').bind(pid, pid, req.base + 1, req.id),
+              // And the notices about it (docs/MARKETPLACE.md §5).
+              db.prepare('DELETE FROM notices WHERE project = ? AND EXISTS '
+                + '(SELECT 1 FROM versions WHERE project = ? AND version = ? AND deleted = 1 AND commit_id = ?)').bind(pid, pid, req.base + 1, req.id),
             ]);
         } catch (_) {
           moved = false;
@@ -609,6 +639,22 @@ export function createSyncStore(o) {
         }, await api.submissions(pid));
       },
 
+      async notices() {
+        const rows = await db.prepare('SELECT id, project, facts, created_at, read_at FROM notices WHERE account = ? ORDER BY created_at DESC, id LIMIT ?')
+          .bind(account, NOTICE_LIMIT).all();
+        return rows.results.map((r) => noticeView({ id: r.id, project: r.project, facts: JSON.parse(r.facts), createdAt: r.created_at, readAt: r.read_at }));
+      },
+
+      async markNotices(o) {
+        const at = now();
+        const stmts = [
+          ...noticeIds(o, 'read').map((id) => db.prepare('UPDATE notices SET read_at = ? WHERE id = ? AND account = ? AND read_at IS NULL').bind(at, id, account)),
+          ...noticeIds(o, 'dismiss').map((id) => db.prepare('DELETE FROM notices WHERE id = ? AND account = ?').bind(id, account)),
+        ];
+        if (stmts.length) await db.batch(stmts);
+        return { ok: true };
+      },
+
       settings: settingsHead,
 
       async commitSettings(req) {
@@ -676,5 +722,93 @@ export function createSyncStore(o) {
     return shareView({ manifest, version: v.version, createdAt: v.created_at, follows: !s.fixed, by: s.handle || null }, texts);
   }
 
-  return { transport, readShare };
+  /**
+   * The Library's entries for these listing rows (docs/LIBRARY.md §6): each
+   * row's listed version (listingView's rule), that version's manifest, and
+   * its people, in three reads whatever the count. [{ row, owner, entry }]
+   * in the rows' order, a row with nothing listed left out.
+   */
+  async function entriesFor(rows) {
+    if (!rows.length) return [];
+    const pids = rows.map((r) => r.project);
+    const subs = new Map(pids.map((p) => [p, []]));
+    const people = new Map(pids.map((p) => [p, []]));
+    for (let i = 0; i < pids.length; i += IN_CHUNK) {
+      const chunk = pids.slice(i, i + IN_CHUNK);
+      const marks = chunk.map(() => '?').join(',');
+      const s = await db.prepare(`SELECT project, id, version, state, created_at, checked_at, verdict FROM submissions WHERE project IN (${marks}) ORDER BY version DESC`)
+        .bind(...chunk).all();
+      for (const r of s.results) {
+        subs.get(r.project).push(submissionView({
+          id: r.id, version: r.version, state: r.state, createdAt: r.created_at, checkedAt: r.checked_at,
+          verdict: r.verdict ? JSON.parse(r.verdict) : null,
+        }));
+      }
+      const m = await db.prepare(`SELECT m.project AS project, u.handle AS handle FROM members m JOIN users u ON u.id = m.account WHERE m.project IN (${marks}) ORDER BY m.since`)
+        .bind(...chunk).all();
+      for (const r of m.results) people.get(r.project).push(r.handle);
+    }
+    const shown = new Map();
+    for (const r of rows) {
+      const view = listingView({ id: r.id, title: r.title, summary: r.summary, tags: [], createdAt: r.created_at }, subs.get(r.project));
+      if (view.shown) shown.set(r.project, view.shown);
+    }
+    const listed = rows.filter((r) => shown.has(r.project));
+    const manifests = new Map();
+    for (let i = 0; i < listed.length; i += IN_CHUNK / 2) {
+      const chunk = listed.slice(i, i + IN_CHUNK / 2);
+      const where = chunk.map(() => '(project = ? AND version = ?)').join(' OR ');
+      const v = await db.prepare(`SELECT project, version, deleted, manifest FROM versions WHERE ${where}`)
+        .bind(...chunk.flatMap((r) => [r.project, shown.get(r.project).version])).all();
+      for (const x of v.results) if (!x.deleted && x.manifest) manifests.set(x.project, JSON.parse(x.manifest));
+    }
+    const out = [];
+    for (const r of listed) {
+      const manifest = manifests.get(r.project);
+      if (!manifest) continue;
+      const row = { id: r.id, title: r.title, summary: r.summary, tags: JSON.parse(r.tags), createdAt: r.created_at };
+      const parts = { row, shown: shown.get(r.project), handles: [r.handle].concat(people.get(r.project)), manifest };
+      out.push({ r, parts });
+    }
+    return out;
+  }
+
+  const LISTING_ROWS = 'SELECT l.id AS id, l.project AS project, l.title AS title, l.summary AS summary, l.tags AS tags, l.created_at AS created_at, '
+    + 'p.owner AS owner, u.handle AS handle FROM listings l JOIN projects p ON p.id = l.project LEFT JOIN users u ON u.id = p.owner';
+
+  /** Every listed project, to anyone (docs/LIBRARY.md §6): newest first, a draft never. */
+  async function readLibrary() {
+    const rows = await db.prepare(LISTING_ROWS + ' ORDER BY l.created_at DESC LIMIT ?').bind(LIBRARY_LIMIT).all();
+    return (await entriesFor(rows.results)).map(({ parts }) => libraryEntry(parts)).filter(Boolean);
+  }
+
+  /**
+   * One listed project with its files, to anyone: null when it is not listed;
+   * { error: 'too-large' } past the limit a link has. ⛔ Only the texts its
+   * listed version names, from its owner's pool.
+   */
+  async function readListing(id) {
+    if (!isShareId(id)) return null;
+    const row = await db.prepare(LISTING_ROWS + ' WHERE l.id = ?').bind(id).first();
+    if (!row) return null;
+    const [got] = await entriesFor([row]);
+    if (!got) return null;
+    const hashes = [...new Set(got.parts.manifest.files.map((f) => f.hash))];
+    let size = 0;
+    for (let i = 0; i < hashes.length; i += IN_CHUNK) {
+      const chunk = hashes.slice(i, i + IN_CHUNK);
+      const sizes = await db.prepare(`SELECT size FROM texts WHERE account = ? AND hash IN (${chunk.map(() => '?').join(',')})`)
+        .bind(row.owner, ...chunk).all();
+      for (const r of sizes.results) size += r.size;
+    }
+    if (size > shareBytes) return { error: 'too-large' };
+    const texts = {};
+    await Promise.all(hashes.map(async (h) => {
+      const obj = await r2.get(textKey(row.owner, h));
+      if (obj) texts[h] = await obj.text();
+    }));
+    return libraryEntry(got.parts, texts);
+  }
+
+  return { transport, readShare, readLibrary, readListing };
 }

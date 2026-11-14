@@ -30,15 +30,17 @@
       });
     })();
   </script>
-  <script src="js/boot/early-boot.js"></script>
+  <!-- Every address here is from the root: home is also served at /library/ID
+       (the Library, docs/LIBRARY.md), where a relative one would land under it. -->
+  <script src="/js/boot/early-boot.js"></script>
   <!-- Nothing is painted until home's script has drawn the list: no empty page
        first, and the row a transition from the editor lands on is there. -->
   <link rel="expect" href="#home-drawn" blocking="render">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>BelJar</title>
-  <link rel="icon" type="image/svg+xml" href="assets/favicon.png">
-  <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/home.css">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/home.css">
   <!-- The navigation between home and the editor is animated by the browser
        (css/page-transition.css). ⛔ The opt-in is here, in the document, and in
        both documents: in a stylesheet reached through @import the editor's was
@@ -66,6 +68,10 @@
         <span class="home-brand__name">BelJar</span>
         </button>
       </h1>
+      <!-- Home's two views, Projects and the Library (docs/LIBRARY.md §3): one
+           document, so the header stays and Back goes between them
+           (js/home/home-library.mjs draws the links). -->
+      <nav class="home-nav" id="home-nav" aria-label="Pages"></nav>
     </div>
     <div class="header-context" aria-hidden="true"></div>
     <div class="header-end">
@@ -155,11 +161,16 @@
     </div>
   </main>
 
+  <!-- The Library (/library, and a record at /library/ID): the catalogue, or a
+       record's page, drawn by js/home/home-library.mjs. Shown instead of the
+       projects, under the same header. -->
+  <main class="home-library" id="home-library" hidden></main>
+
   <div id="tooltip-root" class="tooltip-root" role="tooltip" hidden></div>
   <div id="menu-root" class="menu-root"></div>
 
-  <script src="js/boot/error-hook.js"></script>
-  <script src="js/home.js"></script>
+  <script src="/js/boot/error-hook.js"></script>
+  <script src="/js/home.js"></script>
   <span id="home-drawn" hidden></span>
 </body>
 

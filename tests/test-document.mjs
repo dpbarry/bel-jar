@@ -280,6 +280,67 @@ for (const order of ['event first', 'save first']) {
   back.dispose();
 }
 
+{
+  // A conflict settled in one tab stays settled in the other. A browser delivers
+  // each storage event as a task of its own, so the other tab hears the text (mine)
+  // before the record's removal. A record whose mine is what storage holds is being
+  // settled: taken up, it was written back and the conflict returned in every tab
+  // (scripts/probes/probe-concurrency.mjs, 2026-11-17).
+  for (const choice of ['mine', 'both']) {
+    const browser = makeBrowserStorage(undefined, { eventsAsTasks: true });
+    const A = openTab(browser).P;
+    const B = openTab(browser).P;
+    const id = A.listFiles()[0].id;
+    A.setFileText(id, 'line 1\nline 2\n');
+    await settle();
+    const a = openEditor(A, id);
+    const b = openEditor(B, id);
+    a.ed.text = 'line 2 as A has it\n'; // typed in A, its save not yet due
+    b.ed.text = 'line 2 as B has it\n';
+    b.doc.markEditorDirty();
+    b.doc.flushCheckpoint();
+    for (let i = 0; i < 5; i += 1) await settle();
+    expect(a.doc.getConflict() && !b.doc.getConflict(), `${choice}, two tabs: A holds a conflict, B (which saved) does not`);
+    const r = a.doc.resolveConflict(choice);
+    for (let i = 0; i < 5; i += 1) await settle();
+    expect(r.ok && A.listConflicts().length === 0 && B.listConflicts().length === 0,
+      `${choice}, two tabs: settled in A, no tab lists the conflict any more (${JSON.stringify(B.listConflicts())})`);
+    expect(!b.doc.getConflict() && b.ed.text === 'line 2 as A has it\n',
+      `${choice}, two tabs: and B, with nothing unsaved, shows A's version (${JSON.stringify(b.ed.text)})`);
+    a.doc.dispose();
+    b.doc.dispose();
+  }
+
+  // The same through Review differences on a page that does not hold the file
+  // (Persist.resolveStoredConflict): a tab showing it, with nothing unsaved,
+  // follows, and the record stays gone.
+  {
+    const browser = makeBrowserStorage(undefined, { eventsAsTasks: true });
+    const A = openTab(browser).P;
+    const id = A.listFiles()[0].id;
+    const pid = A.getActiveProjectId();
+    A.setFileText(id, 'x\n');
+    await settle();
+    const B = openTab(browser).P;
+    const b = openEditor(B, id);
+    const C = openTab(browser).P;
+    const c = openEditor(C, id);
+    c.ed.text = 'mine\n'; // typed in C, its save not yet due
+    A.setFileText(id, 'theirs\n');
+    for (let i = 0; i < 5; i += 1) await settle();
+    expect(c.doc.getConflict() && !b.doc.getConflict() && b.ed.text === 'theirs\n',
+      'stored: C holds a conflict; B, with nothing unsaved, took theirs');
+    c.doc.dispose(); // C closes; the record stays
+    for (let i = 0; i < 5; i += 1) await settle();
+    expect(A.resolveStoredConflict(pid, id, 'mine') === true, 'stored: A keeps mine for a file it does not hold');
+    for (let i = 0; i < 5; i += 1) await settle();
+    expect(A.listConflicts().length === 0 && B.listConflicts().length === 0 && A.getFileText(id) === 'mine\n',
+      `stored: no tab lists the conflict any more, and storage holds mine (${JSON.stringify(A.listConflicts())})`);
+    expect(!b.doc.getConflict() && b.ed.text === 'mine\n', `stored: and B shows it (${JSON.stringify(b.ed.text)})`);
+    b.doc.dispose();
+  }
+}
+
 for (const choice of ['mine', 'theirs']) {
   const browser = makeBrowserStorage();
   const A = openTab(browser).P;

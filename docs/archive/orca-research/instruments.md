@@ -1,9 +1,10 @@
 # Research instruments
 
-*The experimental harnesses built during the shelved programme. They live in
-`scratch/probes/` (**gitignored** — local and regenerable), so this index is kept here in the
-tracked tree so it survives even if that directory is cleaned. ~180 files accumulated; the
-ones below are the load-bearing ones.*
+*The experimental harnesses built during the shelved programme. They lived in
+`scratch/probes/` (gitignored, one machine) and **were not kept**: they were already gone when the directory was cleaned on
+2026-11-17, and none of the files below exists any more. This index records what each one did,
+so a `scratch/probes/…` path anywhere in this archive names a deleted file. ~180 files had
+accumulated; the ones below were the load-bearing ones.*
 
 ⛔ **None of these is part of the product.** The shipped engine (`js/editor-src/prover/`) does
 not import anything from `scratch/`. Deleting `scratch/probes/` cannot break Orca.

@@ -907,7 +907,7 @@ export function recurseTexts(hole, thm, code) {
   //     fn X => case X of | [g |- app X1 X2] => conv [g |- X1]
   //                       | [g |- ret X7]    => conv X          ← the original binder
   // which Beluga ACCEPTS because the theorem is untotalied. Verified with
-  // `scratch/probes/circularity-audit.mjs` against `scratch/probes/untot-gains.txt`.
+  // a circularity audit over the untotalied gains (neither the script nor the list was kept).
   //
   // ⭐ THE LESSON, and why decOk was not enough: those calls came through the **FILL**
   // path (`steps: intro,split,fill,fill` — no `recurse` step at all). decOk guards the
@@ -973,7 +973,7 @@ export function recurseTexts(hole, thm, code) {
   // one that does not occur there must be spelled by its in-scope name.
   //
   // Measured on poplmark-reloaded#mstep_appl in the engine's own skeleton
-  // (scratch/probes/probe-mixed-slot.mjs), `[g⊢mstep M M'] → [g⊢mstep (app M N) (app M' N)]`:
+  // (a local probe, not kept), `[g⊢mstep M M'] → [g⊢mstep (app M N) (app M' N)]`:
   //   all-named          `f [g|-M] [g|-M'] [g|-N] [g|-X1]` → Ill-typed
   //   all-underscore     `f [g|-_] [g|-_] [g|-_] [g|-X1]`  → Expression is not closed
   //   THIS RULE (M,M' occur in the premise; N does not)

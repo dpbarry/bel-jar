@@ -79,7 +79,7 @@ await submitRules({ dean: transport('u_dean'), other: transport('u_other') }, ex
     'and an address that is no id at all, the same');
   expect((await fetch(`${URL_}/api/share/${link.id}`, { method: 'POST' })).status === 405, 'it is only read');
   // /s/<id> is the reading page: the Worker asks the site's files for it (this
-  // Worker serves none; scratch/probes/probe-share.mjs loads the real one).
+  // Worker serves none; scripts/probes/probe-share.mjs loads the real one).
   const asked = [];
   const site = { fetch: async (req) => { asked.push(new URL(req.url).pathname); return new Response('<title>BelJar</title>', { status: 200, headers: { 'content-type': 'text/html' } }); } };
   const page = await worker.fetch(new Request(`https://beljar.example/s/${link.id}`), { ASSETS: site }, {});

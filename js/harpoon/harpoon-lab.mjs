@@ -157,7 +157,7 @@ function E() { return global.BelEditor || null; }
   // at 17px recognition comes from convention, not from anatomy. Two smoother turns and one
   // long tapered S were both tried, both looked better drawn large, and both read as a
   // tilde at the size it ships. Compare candidates at 17px rather than reasoning about
-  // curves: scratch/probes/orca-water-sheet.mjs puts them side by side.
+  // curves, on a sheet that puts them side by side.
   // What was actually wrong with the first attempt was only that it was faint — 2.4
   // peak-to-peak under a 1.85 stroke. Deeper at 3.0, heavier at 2.0, same shape.
   // The stroke applies to the water alone; the fin carries stroke="none".

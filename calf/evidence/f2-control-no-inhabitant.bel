@@ -1,0 +1,13 @@
+--coverage
+
+LF n : type =
+| z : n
+| s : n -> n
+;
+
+LF eq : n -> n -> type =
+| refl : eq N N
+;
+
+% Control: eq z (s z) has no direct proof. Must be rejected.
+rec direct : [ |- eq z (s z)] = [ |- refl];

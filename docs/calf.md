@@ -1,6 +1,8 @@
 # Calf — a paper-proximate proof language over Beluga
 
-**Status:** design. Nothing built. Target: a working language by **31 December 2026**.
+**Status:** design. Pre-Calf, the elaborator for the closed fragment over Sasybel's surface, is
+built to [`calf/contract.md`](../calf/contract.md) (`calf/`). Target: a working language by
+**31 December 2026**.
 
 **One sentence.** Calf is a language for writing PL metatheory the way it is written on paper —
 drawn rules, named facts, paper contexts — elaborated into Beluga and checked by Beluga, so
@@ -110,6 +112,9 @@ Same theorem. Everything in the second that is not in the first is **encoding ta
 | T9 | **Implicit-argument arity** | nothing | you must know how many implicits reconstruction inserted |
 
 Nine taxes, eleven lines. Every one is a place where Calf either does the work or leaks.
+
+T9 Calf removes rather than handles: every theorem argument is explicit
+([`calf/contract.md`](../calf/contract.md) D2), so there is nothing to count.
 
 **How the ancestor failed, precisely.** Not at translation — Sasybel's output for these theorems
 was near-identical to hand-written Beluga. At the surface. This is a *user-written* line from
@@ -454,11 +459,13 @@ length.
 
 Two mechanisms, in order:
 
-1. **Calf-side pre-check — primary.** Unknown rule name, cited fact that does not exist,
-   ambiguous inversion, induction hypothesis applied to something not smaller, and **every
-   coverage question** (Calf knows the judgment's rules, so it knows the covering) are decidable
-   in the elaborator before Beluga runs. These must never reach the kernel. This is where the
-   good messages live.
+1. **Beluga decides; Calf rewords — primary.** Every stated line and every drawn case is
+   written where Beluga checks it, and Beluga reports each fault at the exact line and column
+   ([`calf/contract.md`](../calf/contract.md) §0, F7). Calf maps the location back through the
+   source map and rewords the message by class (contract D10): a line its justification does not
+   give, a case that does not prove its goal, a missing case, an induction hypothesis on
+   something not smaller. Calf itself decides only what it needs to write the output at all:
+   unknown names, arities, categories. Those never reach the kernel.
 2. **The DAG recovers the cause.** When Beluga complains at a *use*, Calf already knows from
    its citation graph which earlier line established the value complained about. "Line 12 fails
    because the fact `F1` it cites was established wrongly at line 5" is a graph lookup, not a
@@ -488,7 +495,8 @@ BelJar is a browser IDE for Beluga: two runtimes glued by `window` globals. Atla
   shim is `Beluga-W/src/web/beluga_web.ml`, rebuilt by `_rebuild/rebuild.ps1`.
 - **The checker is always on a web worker** (`js/beluga/`).
 - **New modules go in a domain folder** — for Calf, `js/editor-src/calf/`. Root `editor-src/*`
-  is substrate and barrel only.
+  is substrate and barrel only. Pre-Calf, the Node elaborator for the closed fragment, is
+  `calf/` at the root (contract §6) until it becomes the file type.
 - **Seam:** the shell does not ES-import `editor-src`. Glue is system-noun globals and
   `beljar:*` events.
 - **Grammar:** a sibling Lezer `calf.grammar` beside [`beluga.grammar`](../beluga.grammar) is
@@ -580,8 +588,8 @@ built as a product surface.
 2. **Attributing a fault to its cause** (§9). The residual work is correspondence, not search:
    the source map must relate values, not lines.
 3. **Error translation**, per class, not one regex.
-4. **Inversion uniqueness**, checked in the elaborator rather than deferred to a coverage
-   failure.
+4. **Inversion uniqueness** is Beluga's, under `--coverage` (contract D8), and comes back as a
+   missing case in Calf's words (D10).
 5. **Termination.** Only authored measures. Elaborator-side smallness checking is a *better
    error*, never a replacement for Beluga's check.
 6. **Several contexts in one theorem** — the Complete-tier item where SASyLF's design gave out,
@@ -650,7 +658,8 @@ cheap to change now and structural later.
 **Phase 1 — the basis is real.** `unique` end to end: syntax, judgments, drawn rules, context
 declaration, three proof cases, elaborated to a `.bel` the worker accepts, with a source map at
 value granularity (§9). Must include T4 and T5. **Closed when:** a differential against
-`unique-standard.bel` agrees up to naming, as a test in `npm test`, **and R4 holds** (same source,
+`unique-standard.bel` agrees up to explicit arguments, restates and naming (contract D2, D4), as
+a test in `npm test`, **and R4 holds** (same source,
 same bytes). If the surface acquired a `..`, a block or a `#p` to get there, the phase has failed
 and is not over — that is R6, and it is the whole point of going through `unique` first.
 
@@ -719,14 +728,23 @@ because that is what survives.
 independent of proof length. ⛔ Type-ascribing every binding changes nothing — identical
 diagnostics — and is a closed question.
 
-**A Beluga defect, found and patched.** Annotating a `let` whose right-hand side is a box of a
-pattern-bound meta-variable raised an internal `Match_failure` from `reconstruct.ml:916` rather
-than checking. Cause: `unifyScrutinee` matched `IndexObj` only for `PatMetaObj` or a `PatAnn`
-wrapping one, with no catch-all, so a variable pattern fell through. Patch looks through
-`PatAnn`, returns `()` for variable patterns (they refine no index, exactly as the `DataObj`
-arm above), and throws `PatternMobj` otherwise. Verified: builds, repro fixed, `npm test`
-259/259, and a 412-file corpus re-check identical to the pre-patch baseline. **Uncommitted, in
-this tree's fork; not proposed upstream.**
+**A Beluga defect, patched, then reverted.** Annotating a `let` whose right-hand side is a box
+of a pattern-bound meta-variable raises an internal `Match_failure` from `reconstruct.ml:916`.
+A fork patch (Beluga-W `9960ffca`, 22 September) turned the crash into acceptance, and that
+acceptance was unsound: it let a wrong annotation through and derived a closed proof of an
+uninhabited judgment. **Reverted 1 December 2026**; the crash is back. ⛔ Calf never emits an
+annotated variable pattern (`let x : … =`, `let [ ⊢ X] : … =`, or a `case` branch `[ ⊢ E] : … =>`):
+stock Beluga accepts a false proof through each of those when the annotation unifies only by
+refining an index. Annotated *constructor* patterns, as a drawn case emits, are rejected by
+coverage when the drawing is wrong. Files: `calf/evidence/` F1, F2, F3; `node calf/evidence/run.mjs`.
+
+**What checks a stated line** (1 December 2026, [`calf/contract.md`](../calf/contract.md) §1). Not
+an annotated `let`: besides the above, a premise-free rule in a `let` is "not closed" (F4), a
+right `let` of a rule with premises fails coverage (F5), and ascription crashes (F4,
+`reconstruct.ml:1194`). Passing the fact as the argument of a function whose type is the stated
+judgment does: a plain conversion check, no refinement, every seeded misstatement refused at its
+line (F7). Coverage is asked for only by `--coverage` or a totality line naming its measure; a
+bare `/ total /` derives a false proof with a case missing (F6).
 
 **The corpus.** 412 `.bel` paths across `Beluga-W/examples/` and `library/`, but only **217
 distinct contents** — `library/` is very largely a byte-identical mirror, so ⛔ **it cannot serve

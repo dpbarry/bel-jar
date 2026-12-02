@@ -97,7 +97,7 @@ version chooses. One table, `js/beluga/beluga-client.js` `BUILDS`, names every b
 Migrations applied remotely: 0001 and 0002 (2026-09-28), 0003 sessions and deletions (2026-10-04),
 0004 tables stored by key and 0005 the account's count (2026-10-05, each after
 `npm run backup:rehearse` kept every row of a fresh export), 0006 links (2026-11-01, the same way). 0007 collaborators (members, invites, join_links), 0008 submissions (the verifier's queue) and 0009 listings (publishing), all additive (2026-11-12, by Dean). ⛔ 0010 notices (verdicts in the bell, docs/MARKETPLACE.md §5) is additive and NOT yet applied: apply it before the push that carries it. A local `npm run dev` applies new migrations only when it starts: one already running answers "Couldn’t reach the cloud" for a table it lacks until restarted.
-**The verifier** (docs/MARKETPLACE.md §2): `scripts/verifier/verifier.mjs` is the program the Pi runs (BELJAR_URL, VERIFIER_SECRET); the Worker side is `server/verifier.mjs`, there only once `npx wrangler secret put VERIFIER_SECRET` has set the secret; `tests/test-verifier-beluga.mjs` runs it end to end, and `node scratch/probes/probe-publish.mjs` publishes in Chrome and runs it once.
+**The verifier** (docs/MARKETPLACE.md §2): `scripts/verifier/verifier.mjs` is the program the Pi runs (BELJAR_URL, VERIFIER_SECRET); the Worker side is `server/verifier.mjs`, there only once `npx wrangler secret put VERIFIER_SECRET` has set the secret; `tests/test-verifier-beluga.mjs` runs it end to end, and `node scripts/probes/probe-publish.mjs` publishes in Chrome and runs it once.
 ⛔ A migration that rebuilds tables is rehearsed first: `npm run backup:export`, then
 `npm run backup:rehearse` (the export restored locally, every pending migration applied, no table
 may lose a row), and only then `npx wrangler d1 migrations apply DB --remote`.
@@ -136,15 +136,15 @@ head (through `@import` it was refused), and the two travelling boxes are rewrit
 transform-only animations (`page-transition-core.mjs`), or the editor's start-up stalls them.
 ⛔ With "Start page: Last project", a bare home address goes on to the last project, so every link
 to home is `Routes.homeUrl()` (`/?home`), never a typed `/`.
-Links anyone can read (PERSIST §5.12) by `node scratch/probes/probe-share.mjs` (two browsers: made, read signed out, followed, a version link, Open in BelJar, revoked, deleted).
-Collaborators (PERSIST §5.13) by `node scratch/probes/probe-collab.mjs` (two people: an invitation before sign-up, an edit each way, Leave, the invite link signed in and out, a removal, the hand-over on Delete account; it needs the runtime on :8788, which `npm run dev` serves).
-The signed-in half is probed by `node scratch/probes/probe-account.mjs` (the Worker and a stand-in
-GitHub; Devices, Sign out there and Delete account by `node scratch/probes/probe-devices.mjs`; the
-bell's card for sync failing by `node scratch/probes/probe-sync-failing.mjs`), the rest by `node scratch/probes/probe-home.mjs`; the cloud beside the project name by
-`node scratch/probes/probe-cloud.mjs` (painted pixels, 1x to 3x: layout boxes said it was centred
-while it was drawn high); `node scratch/film-live.mjs` records the navigation as Chrome plays it (its screencast: the frames a
-person sees; `scratch/film-transition.mjs` pauses and steps it, which redraws every frame sharp and
-hides stretching and stalls); `node scratch/probes/measure-open.mjs`
+Links anyone can read (PERSIST §5.12) by `node scripts/probes/probe-share.mjs` (two browsers: made, read signed out, followed, a version link, Open in BelJar, revoked, deleted).
+Collaborators (PERSIST §5.13) by `node scripts/probes/probe-collab.mjs` (two people: an invitation before sign-up, an edit each way, Leave, the invite link signed in and out, a removal, the hand-over on Delete account; it needs the runtime on :8788, which `npm run dev` serves).
+The signed-in half is probed by `node scripts/probes/probe-account.mjs` (the Worker and a stand-in
+GitHub; Devices, Sign out there and Delete account by `node scripts/probes/probe-devices.mjs`; the
+bell's card for sync failing by `node scripts/probes/probe-sync-failing.mjs`), the rest by `node scripts/probes/probe-home.mjs`; the cloud beside the project name by
+`node scripts/probes/probe-cloud.mjs` (painted pixels, 1x to 3x: layout boxes said it was centred
+while it was drawn high); `node scripts/probes/film-live.mjs` records the navigation as Chrome plays it (its screencast: the frames a
+person sees; `scripts/probes/film-transition.mjs` pauses and steps it, which redraws every frame sharp and
+hides stretching and stalls); `node scripts/probes/measure-open.mjs`
 times the click on home to an editor that takes a key.
 
 **Boot (both documents):** `js/boot/early-boot.js` (prefs + split vars), `panel-restore.js` (side panel; the editor only), `error-hook.js` (global `onerror`). Sources in `js/boot/*-core.mjs` + `*.mjs`; tested via `tests/test-early-boot.mjs`, `test-error-hook.mjs`.

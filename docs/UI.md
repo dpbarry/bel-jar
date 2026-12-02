@@ -21,7 +21,7 @@ in, on home; everything about the open project in the editor. The brand reloads 
   token, `--header-menu-gap`: the menu trigger hands Menu the bar (`dropFrom`) for any button in
   it, and the notifications panel uses the same token. The menu bar's items (Project, Edit, Tools)
   open flush under themselves, as a menu bar's do: Dean tried them dropped too, and kept them flush
-  (`scratch/probes/probe-header-menus.mjs`).
+  (`scripts/probes/probe-header-menus.mjs`).
 - Home says nothing it is not sure of. An empty list waits until it knows who is signed in and
   their first sync is back: "nothing here" (the keyboard on New project) is never a guess.
 - A row's menu on home does what the Project menu does in the editor, by the same code.
@@ -228,7 +228,7 @@ themes, at its real size.
 ⛔ **Where an icon sits against words is measured in painted pixels**, not layout boxes, at the
 display scales people use. The cloud beside the project name was "centred on the capitals" by
 every box measured, and drawn half a pixel high at every scale from 1x to 3x, its base on the
-baseline: that is what people saw. `scratch/probes/probe-cloud.mjs` reads the screenshot.
+baseline: that is what people saw. `scripts/probes/probe-cloud.mjs` reads the screenshot.
 
 **The kit page** (`dev/kit.html`, never uploaded) is every component on one page: both headers,
 buttons, the cloud in each state, a menu, dialogs, the Share window in each of its states, home's column with projects and without, toasts,
@@ -237,29 +237,29 @@ specimen is drawn by the app's own modules and stylesheets; the kit's stylesheet
 place a specimen, never restyle one (`tests/test-kit.mjs`). `npm run probe:kit` writes
 `scripts/.shots/kit-dark.png` and `kit-light.png`. A new component goes on it as it is built; the
 ones that need an open project to draw themselves (the strip, explorer rows, panels, floating
-windows, the palette, Settings) are not on it yet, and `node scratch/shot-audit.mjs` shoots them
+windows, the palette, Settings) are not on it yet, and `node scripts/probes/shot-audit.mjs` shoots them
 in the editor (§7).
 
 ## 7. The audit (plan v6 phase 02, u1 and u2)
 
 Each component class against this contract, on 5 October 2026, from the kit page and from the
-editor's own surfaces (`node scratch/shot-audit.mjs` shoots both, in both themes, into
+editor's own surfaces (`node scripts/probes/shot-audit.mjs` shoots both, in both themes, into
 `scripts/.shots/audit/`). Dean read it on 6 October and kept every row but three; u2 fixed what
 he kept the same day. "Rule" says which section a row breaks.
 
 | Component | What the shots showed | Rule | Outcome |
 |-----------|----------------------|------|---------|
-| Header, signed out | The account button's slot stayed empty, so the bell and the theme stopped a button (27 px) short of where home's last icon stands, and the hidden cloud took 24 px beside the project name | §0, §4 | **Fixed**: `.icon-btn`'s `display` outranked the `hidden` attribute; `.icon-btn[hidden]` in `base.css`. The last icon now stands 11 px from the edge on both pages (`scratch/measure-header-end.mjs`) |
+| Header, signed out | The account button's slot stayed empty, so the bell and the theme stopped a button (27 px) short of where home's last icon stands, and the hidden cloud took 24 px beside the project name | §0, §4 | **Fixed**: `.icon-btn`'s `display` outranked the `hidden` attribute; `.icon-btn[hidden]` in `base.css`. The last icon now stands 11 px from the edge on both pages (`scripts/probes/probe-header-end.mjs`) |
 | Header, the name | A new project was called "Untitled Project" | §5 | **Fixed**: "Untitled project" (`work.mjs`, `edit.html`, the REPL). Names already stored stay; a placeholder named the old way is still one (`isBlankProject`) |
-| Panel headers | INSPECTOR was centred between its icons; the other panels' labels sit left | §4 | **Fixed**: the label first, home, back, forward, search and follow at the end. Every header's label starts 12 px in, every header is 30 px, every last control ends 6 px in (`scratch/measure-panel-headers.mjs`); on the kit page as **Panel headers** |
+| Panel headers | INSPECTOR was centred between its icons; the other panels' labels sit left | §4 | **Fixed**: the label first, home, back, forward, search and follow at the end. Every header's label starts 12 px in, every header is 30 px, every last control ends 6 px in (`scripts/probes/probe-panel-headers.mjs`); on the kit page as **Panel headers** |
 | Section labels | Uppercase in 48 places: PROJECT, FUNDAMENTALS, CTRL, ANYWHERE, NOTIFICATIONS | §5 | **Kept** (Dean, 6 October: not convinced the uppercase is a problem). Their count is held where it is by `test-css-tokens` |
-| Settings | APPEARANCE above the panel repeated the selected item beside it; the dialog opened with focus on its close button, drawn lit | §2, §4 | **Fixed**: focus starts on the selected category. With the title gone, the strip left holding only Reset was worse (Dean, 6 October): the panel's actions (Reset, Available Keys) now share one bar along the bottom with Reset all, under one hairline, and the panel's rows start at the top. The selected category fills the list from edge to edge, with the open file's wash and strip (`scratch/probes/probe-settings.mjs`) |
+| Settings | APPEARANCE above the panel repeated the selected item beside it; the dialog opened with focus on its close button, drawn lit | §2, §4 | **Fixed**: focus starts on the selected category. With the title gone, the strip left holding only Reset was worse (Dean, 6 October): the panel's actions (Reset, Available Keys) now share one bar along the bottom with Reset all, under one hairline, and the panel's rows start at the top. The selected category fills the list from edge to edge, with the open file's wash and strip (`scripts/probes/probe-settings.mjs`) |
 | The palette | Its footer is a `·`-strung line of modes | §5 | **Kept** (Dean: modes as rows needs deliberation). The palette is flagged for a design pass of its own: what its rows before typing are, and why. **Done 2026-10-12** (Dean agreed the proposal): before anything is typed, what you used last comes first, then the rest in the page's order, and nothing is cut off, by one table (`BEFORE_TYPING` in `command-palette.mjs`). Ctrl+K lists files by when this device last opened them (the project's session, `getRecentFileIds`), then every symbol of the open file; `>` opens with **Recent**, the five commands last run from the palette (device row `paletteRecent`; a command run by its key is not counted, or Undo and Copy would fill it), then the catalogue. Home's projects were newest first already. The footer is unchanged |
 | Ellipses | Three typed dots in the editor's placeholder, the inspector's search and the hover's "Recalculating" | §5 | **Fixed**, and held: `test-voice` fails on a word trailing off in three dots, in any module or page |
 | The REPL | Its banner "Beluga 1.1.3 — help to see commands." had an em dash | §5 | **Fixed**: "Beluga 1.1.3. Type help to see commands." `test-voice` now reads `js/repl/`, and any string a surface module writes (two more dashes found and fixed, in the full-keyboard messages) |
 | Notifications | A card is filled with its kind's colour; a toast marks its kind with an edge strip | §4 | **Kept** (Dean: an edge strip would not work on the card) |
 | Dialogs | "Not everything is in the cloud yet." ended with a full stop; the layout reset asked two sentences in its title | §5 | **Fixed**: no closing full stop; "The page will reload." is the reset's note |
 | The library tip | Stayed open over whichever side panel opened next, covering its first rows | §3 | **Fixed**: opening any side panel closes it (it counts as seen) |
-| Library rows | The counts looked like the accent | §2 | **No change**: measured, they are `--base-high`, a grey with a blue tint, in both themes (`scratch/measure-library-count.mjs`) |
-| Icons beside words | Only the cloud was measured | §6 | **Fixed**: `scratch/probes/probe-icon-text.mjs` measures four more in painted pixels at 1x and 2x, both themes. The strip's dot beside Checked was a pixel low and Settings' search icon half a pixel high; both now within 0.05 px. Available Keys' filter icon (0.17) and the notification count (0.33) were within 0.35 already |
-| The kit | The strip, panels, floating windows, the palette, Settings, the name prompt and notifications were not on it | §6 | **In part**: the panel headers are on it, read out of `edit.html`, and since 10 October the notifications panel, the strip in three states, a floating window and the palette, each drawn by the app's own module (`npm run probe:kit` counts each and fails on one that would not draw). Settings, explorer rows, panel bodies and the name prompt still draw themselves from an open project, and `scratch/shot-audit.mjs` shoots them in the editor |
+| Library rows | The counts looked like the accent | §2 | **No change**: measured, the counts beside a section heading and in the Tags and Authors menus are `--muted-mid`, a grey, in both themes (`scripts/probes/measure-library-count.mjs`) |
+| Icons beside words | Only the cloud was measured | §6 | **Fixed**: `scripts/probes/probe-icon-text.mjs` measures four more in painted pixels at 1x and 2x, both themes. The strip's dot beside Checked was a pixel low and Settings' search icon half a pixel high; both now within 0.05 px. Available Keys' filter icon (0.17) and the notification count (0.33) were within 0.35 already |
+| The kit | The strip, panels, floating windows, the palette, Settings, the name prompt and notifications were not on it | §6 | **In part**: the panel headers are on it, read out of `edit.html`, and since 10 October the notifications panel, the strip in three states, a floating window and the palette, each drawn by the app's own module (`npm run probe:kit` counts each and fails on one that would not draw). Settings, explorer rows, panel bodies and the name prompt still draw themselves from an open project, and `scripts/probes/shot-audit.mjs` shoots them in the editor |

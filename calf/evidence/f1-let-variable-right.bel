@@ -1,0 +1,17 @@
+--coverage
+
+LF n : type =
+| z : n
+| s : n -> n
+;
+
+% eq z (s z) has no inhabitant: refl only proves eq N N.
+LF eq : n -> n -> type =
+| refl : eq N N
+;
+
+% Control: a right annotation, used rightly. Must be accepted.
+rec good : [ |- eq z z] -> [ |- eq z z] =
+fn d => case d of
+| [ |- E] => let x : [ |- eq z z] = [ |- E] in x
+;

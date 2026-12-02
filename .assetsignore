@@ -31,6 +31,8 @@ _rebuild
 tests
 scripts
 scratch
+# Pre-Calf: a Node elaborator and its evidence (calf/contract.md); nothing the pages load
+calf
 # the kit page: every component on one page, for looking at (dev/kit.html)
 dev
 results

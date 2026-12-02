@@ -154,7 +154,7 @@ The `verbatim` floor (ledger `results/corpus/case-loo-verbatim-20261001b.jsonl`,
   `term`, `obj'`, `val`), so the true theorem floor is nearer 8% than 10%.
 ### How big the prize is — measured 2 October 2026
 
-Text only, on the same 652 scorable theorem arms (`scratch/probes/rename-ceiling.mjs`,
+Text only, on the same 652 scorable theorem arms (`scripts/probes/rename-ceiling.mjs`,
 `rename-nearmiss.mjs`; both run in under a second). A hidden case counts when some sibling is
 **the same token for token, up to renaming variables and constructors**: `e_succ → e_pred`
 with `t_succ → t_pred`. Such a case equals the author's up to variable names, so it certainly
@@ -168,7 +168,7 @@ checks; no Beluga call is needed to score it.
 | + within 10% of a sibling's structure, names ignored | 25.6% | 58.1% |
 
 - ⛔ **The ceiling for transport by renaming is 16% of theorem cases, 33% in long proofs.**
-  The 52.3% that motivated this track (`scratch/calf-transport/sizing.mjs`) used a coarse
+  The 52.3% that motivated this track (`scripts/probes/calf-transport-sizing.mjs`) used a coarse
   signature, and corresponds to the last row: cases that *resemble* a sibling. Closing that
   gap means changing the structure of an argument (which premise recurses, an extra
   inversion), which is synthesis, not renaming.
@@ -186,7 +186,7 @@ checks; no Beluga call is needed to score it.
 
 ### One proof, both routes — `tps` in `tapl/ch3+arith+leq`, 2 October 2026
 
-`scratch/probes/lookup-demo.mjs` and `orca-cases.mjs`. Fifteen cases.
+`scripts/probes/lookup-demo.mjs` and `orca-cases.mjs`. Fifteen cases.
 
 - **The lookup fills 2** (`e_pred`, `e_iszero`, both from `e_succ`), identical to the author's.
   The other "twins" are not renamings: `e_switch_true`/`e_switch_false` return different
@@ -215,7 +215,7 @@ checks again from scratch with no hole left. 1252 scorable arms, positive contro
 | computation-level type | 416 | 20.0% | 4.8 s |
 | programs (⚠ not a completion rate) | 149 | 79.2% | 0.9 s |
 
-**Lookup first, then Orca on the rest** (`scratch/probes/hybrid.mjs`, same theorem cases):
+**Lookup first, then Orca on the rest** (`scripts/probes/hybrid.mjs`, same theorem cases):
 **65.2%** of theorem cases, **49.3%** in proofs with ≥ 6. The two are complementary: in long
 proofs the lookup fills 16 cases Orca misses.
 

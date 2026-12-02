@@ -1,0 +1,17 @@
+--coverage
+
+LF n : type =
+| z : n
+| s : n -> n
+;
+
+% eq z (s z) has no inhabitant: refl only proves eq N N.
+LF eq : n -> n -> type =
+| refl : eq N N
+;
+
+% Control: no let at all; return the wrong type directly. Must be rejected.
+rec bad : [ |- eq z z] -> [ |- eq z (s z)] =
+fn d => case d of
+| [ |- E] => [ |- E]
+;

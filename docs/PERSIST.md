@@ -271,7 +271,7 @@ counts and is carried into the rows at boot. A tip is seen the moment it is show
 countdown only takes the box down, and a refresh before it ends does not show the tip again.
 Signed in on a computer whose first round has not
 landed, a tip waits for that round however long it takes, and one showing closes when a round says
-it was seen (`tests/test-hint-seen.mjs`, `scratch/probes/probe-hints.mjs`: two computers, the
+it was seen (`tests/test-hint-seen.mjs`, `scripts/probes/probe-hints.mjs`: two computers, the
 second held offline for 25 s). Numbers are clamped to their row's range on the
 way in, so a drag past the edge stores the edge. Rows with `group: 'layout'` are what *Reset panel
 layout* puts back; rows with a `cssVar` are painted by early boot before first paint
@@ -324,7 +324,11 @@ The record says where theirs came from, and the dialog says it: another tab, or 
 (the file's last text came through sync: `via: 'sync'`). A conflict the sync engine found (§5.3)
 is written before the text it concerns, so an open document takes it up as its own, with the
 editor's text, unsaved typing included, as mine.
-Every write that keeps something lands before the record that held it goes. The conflict survives
+Every write that keeps something lands before the record that held it goes. So another tab hears
+a settled conflict's text (mine) while its record still stands, each storage event a task of its
+own: a record whose mine is what storage now holds is being settled, and is not taken up (taken
+up, it was written back, and the conflict returned in every tab; `tests/test-document.mjs` with
+`eventsAsTasks`, `scripts/probes/probe-concurrency.mjs`). The conflict survives
 a reload, and the file asks again when it opens. An editor that cannot display a change from
 elsewhere (`applyExternalText`) is never told it has one: that becomes a conflict too, so its next
 save cannot put the old text back.
@@ -336,7 +340,7 @@ own change (a merge of what the step left, what is there now, and what it starte
 theirs; only when the two touch does it fold the drift into the step as before. Undo still never
 refuses.
 
-`tests/test-document.mjs`, `tests/test-edit-history.mjs`, and `scratch/probes/probe-concurrency.mjs`
+`tests/test-document.mjs`, `tests/test-edit-history.mjs`, and `scripts/probes/probe-concurrency.mjs`
 (two real tabs: a live change, a merge, the dialog, a read-only upgrade).
 
 ## 5. The online layer (decided 2026-09-24; built in stage 6)
@@ -477,7 +481,7 @@ What counts as a change is what the person did. ⛔ What the engine writes itsel
 when it finished, so the change, and the cloud saying "waiting", sat for a minute (2026-10-01).
 
 **What a round costs someone typing** (measured 2026-10-01, real Chrome, the real Worker, an
-account of 6 projects, 180 files, 1.09 M characters; `scratch/probes/measure-sync-typing.mjs`). A
+account of 6 projects, 180 files, 1.09 M characters; `scripts/probes/measure-sync-typing.mjs`). A
 round with nothing to send takes 29 ms and holds the main thread about 11 ms in all, never more
 than 8 ms at once; with one file edited, 97 ms and about 50 ms in all, never more than 13 ms at
 once: under a frame. Typing with a round forced every 0.7 s (some forty times the real rate)
@@ -651,7 +655,7 @@ it looks is [`docs/UI.md`](UI.md)).
   it says something: the checker's blue while a round is in flight (waiting for the quiet spell,
   `pending`, the arrow rests), its green as a round lands (the check draws itself in, then settles),
   amber or red when something needs the person. `tests/test-account-marks.mjs`,
-  `scratch/shot-header.mjs` (both themes, 4x).
+  `scripts/probes/shot-header.mjs` (both themes, 4x).
 - **The same lines changed in two places** interrupt nothing: both versions are kept (§4.4), and
   Review differences (`js/ui/review-differences.mjs`, opened from the strip or the cloud) shows each
   file's compact diff with Keep mine or Use cloud. The open file is settled through its document
@@ -808,7 +812,7 @@ the notifications (`signInFailure`; `tests/test-account.mjs` reads every step ou
   'review'), or what was not sent would be gone from everywhere. Tests:
   `tests/test-sync-history.mjs` (a restore reaching the other device, a file coming back and one
   going, concurrent edits, the refusals), `tests/test-version-history.mjs` (the window's words),
-  the protocol suite on both servers, and `scratch/probes/probe-history.mjs` (two devices in
+  the protocol suite on both servers, and `scripts/probes/probe-history.mjs` (two devices in
   Chrome: three drafts, the window, Restore, the other device's open editor following).
 
 Locally: `npm run dev` (`scripts/dev-server.mjs`: migrations, then wrangler dev) and open
@@ -840,7 +844,7 @@ and clear the site's data.
   it up, nothing waiting, the setting. `tests/test-sync-engine.mjs` §12–14: ask about every file,
   kept on sign-out, and what the offline review reads and takes. `tests/test-review-differences.mjs`:
   a real two-device conflict listed, both sides read, Use cloud, Keep mine reaching the other
-  device, the diff, the strip segment, the cloud's words. `scratch/probes/probe-account.mjs`: the
+  device, the diff, the strip segment, the cloud's words. `scripts/probes/probe-account.mjs`: the
   whole thing in Chrome, two devices: sign-in asking nothing, the empty project joining at its
   first character, offline and back, the same lines changed on both and reviewed, sign-out quiet
   and then asking, a failed sign-in explained; every new surface shot in both themes.
@@ -870,7 +874,7 @@ and clear the site's data.
   `tests/test-account-deletion.mjs`: every table accounted for, texts a thousand at a time, a
   closed tab's deletion finished. `tests/test-account-ended.mjs`: on the page's own Persist, a
   deleted account's projects kept as the browser's own (and going up whole to a later account),
-  only what the cloud has leaving with a session ended elsewhere. `scratch/probes/probe-devices.mjs`:
+  only what the cloud has leaving with a session ended elsewhere. `scripts/probes/probe-devices.mjs`:
   three devices in Chrome, the list, Sign out there followed by an open editor, Delete account.
 - `tests/test-sync-flush.mjs` (c2): a push is one request; the page going out of sight sends at
   once, the commit recorded as pending before it is sent and settled once; a commit in flight left
@@ -880,7 +884,7 @@ and clear the site's data.
   pushes over 300 seeds, under the same hostile network).
   `tests/test-http-transport.mjs`: every call's time limit, and a stalled round ending so sync
   goes on. Every guard broken on purpose and seen to fail (2026-10-02).
-- `scratch/probes/probe-sync.mjs`: two devices in real Chrome (two browser contexts, one with two
+- `scripts/probes/probe-sync.mjs`: two devices in real Chrome (two browser contexts, one with two
   tabs) and the reference server in Node: the lock, a live edit, the conflict dialog naming another
   device, a new file in the other explorer, a setting, a hand-over, a deleted project. And a third
   device speaking real HTTP to the probe's own server: it types, its tab is closed 50 ms after the
@@ -924,7 +928,7 @@ so a person would move their projects by downloading and importing them. BelJar 
 manifest, and its service worker caches only the Beluga runtime. Decide it as its own step.
 
 Tests: `tests/test-durability.mjs`, `tests/test-project-archive.mjs`, and
-`scratch/probes/probe-durability.mjs` (the menu and the zip it downloads, the palette's command
+`scripts/probes/probe-durability.mjs` (the menu and the zip it downloads, the palette's command
 run, the request at the next click, and Safari faked by its vendor). Every guard was broken on
 purpose and seen to fail its test (2026-09-25): 13 in Node, 3 in Chrome.
 
@@ -1002,9 +1006,9 @@ Tests: `tests/test-routes.mjs` (the forms, the scan, pinning, leaving, signing o
 `tests/test-home.mjs` (the rules as pure functions, and the bundle), `tests/test-auth-worker.mjs`
 (the return path), `tests/test-sync-round-writes.mjs` and `tests/test-sync-runner.mjs` (a page that
 is left, and stopping while holding the lock), `tests/test-deploy-config.mjs` and
-`tests/test-canonical-redirect.mjs` (both documents). In Chrome: `scratch/probes/probe-home.mjs`
+`tests/test-canonical-redirect.mjs` (both documents). In Chrome: `scripts/probes/probe-home.mjs`
 (a static server: keyboard only from the site to typing, rename, download, delete, two tabs, Back,
-an unknown id) and `scratch/probes/probe-account.mjs` (the Worker: sign in on home and from the
+an unknown id) and `scripts/probes/probe-account.mjs` (the Worker: sign in on home and from the
 editor, a project made on another device appearing on home, a link to a project not here yet,
 deleting from home, sign out, two tabs following each other). `npm run check:build` holds
 `js/home.js` against every module it is built from. Every guard was broken on purpose and seen to
@@ -1036,10 +1040,10 @@ ones only where a server answers, as their panel is only there in Settings.
 the name in the editor's header, the editor's working area grows out of its row (and shrinks back
 onto it), the strip stays where it is, and the rest cross-fades. Nothing depends on it: a browser
 without the feature navigates as before. ⛔ Everything here was measured in CHROME'S OWN FRAMES as
-it played (`scratch/film-live.mjs`, the screencast): a paused film stepped by hand
-(`scratch/film-transition.mjs`) lets Chrome draw every frame sharp and hides what a person sees.
+it played (`scripts/probes/film-live.mjs`, the screencast): a paused film stepped by hand
+(`scripts/probes/film-transition.mjs`) lets Chrome draw every frame sharp and hides what a person sees.
 Each of these is ⛔:
-- **The strip does not travel** (filmed frame by frame, `scratch/film-transition.mjs`). It was the
+- **The strip does not travel** (filmed frame by frame, `scripts/probes/film-transition.mjs`). It was the
   editor's "band", grown out of the clicked row: the strip that was already on screen left its
   place and came back, and home's words and the editor's menus crossed in it on the way. It is one
   named picture on both pages (`app-header`) whose box is not animated.
@@ -1082,7 +1086,7 @@ Each of these is ⛔:
   project, an editor leaving because its project is not here) animates nothing.
 
 **The editor arrives fast.** Measured on this machine, a static server, a 180-line file
-(`scratch/probes/measure-open.mjs`, median of 9, 2026-10-02): from the click on home the editor is
+(`scripts/probes/measure-open.mjs`, median of 9, 2026-10-02): from the click on home the editor is
 mounted at about 190 ms and takes a keystroke at about 230 ms, against a target of 400 ms. Its
 start is its own scripts, 3 MB of them, so home, once idle, asks the browser to fetch them ahead
 (`js/home/preload-editor.mjs`, `rel="prefetch"`; the addresses are read out of the editor's own
@@ -1093,11 +1097,11 @@ at. With the scripts in the cache the editor runs before it paints, so for that 
 home is still on screen: the row says it is being opened at the click. The transition costs
 nothing measurable there (with the scripts coming over the network it cost about 50 ms of the
 time to the first keystroke). The live site's number is to be taken after the deploy:
-`BELJAR_URL=https://beljar.deanbarry.com/ node scratch/probes/measure-open.mjs`.
+`BELJAR_URL=https://beljar.deanbarry.com/ node scripts/probes/measure-open.mjs`.
 
 Tests for these: `tests/test-early-boot.mjs` (the start page), `tests/test-page-commands.mjs` and
 `tests/test-command-catalog.mjs` (pages), `tests/test-page-transition.mjs`, `tests/test-home.mjs`
-(the preload), and in Chrome `scratch/probes/probe-home.mjs`. Every guard was broken on purpose and seen to
+(the preload), and in Chrome `scripts/probes/probe-home.mjs`. Every guard was broken on purpose and seen to
 fail its test (2026-10-02): 33 in Node, 9 in Chrome; one was silent at first (home wiring a command
 the catalogue does not declare, which the registry drops without a word) and got its test.
 
@@ -1199,7 +1203,7 @@ Tests: `shareRules` in `tests/_sync-protocol-suite.mjs` on both servers (nothing
 one version, another account's links untouched, deletion takes them, the retry answers the same
 link), the Worker's own read over HTTP (`tests/test-sync-worker.mjs`: headers, 404 for everything
 else), `tests/test-share-page.mjs` (the bundle, the highlight, the outline, the words),
-`tests/test-routes.mjs`, and in Chrome `scratch/probes/probe-share.mjs`: two browsers, a link made,
+`tests/test-routes.mjs`, and in Chrome `scripts/probes/probe-share.mjs`: two browsers, a link made,
 read signed out, followed after an edit, a version link, Open in BelJar, revoked.
 
 ### 5.13 Collaborators (plan 05, s5; decided by Dean and built 2026-11-12)
@@ -1302,7 +1306,7 @@ stranger sees nothing, texts land in the owner's pool, only the owner manages pe
 handle becomes a member, the invite link, the hand-over, deletion takes the people with it); the
 engine's collaborator scenarios (`tests/test-sync-engine.mjs`); the simulator, one run in four of
 two accounts on shared projects, converging on every seed; the kit (`npm run probe:kit`); and the
-two-browser probe, `node scratch/probes/probe-collab.mjs` (an invitation before sign-up, an edit
+two-browser probe, `node scripts/probes/probe-collab.mjs` (an invitation before sign-up, an edit
 each way, Leave, the invite link signed in and signed out, a removal).
 
 ⛔ Migration `0007_members.sql` is applied to the live database (`npx wrangler d1 migrations apply

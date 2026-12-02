@@ -1,0 +1,30 @@
+--coverage
+
+LF n : type =
+| z : n
+| s : n -> n
+;
+
+% eq z (s z) has no inhabitant: refl only proves eq N N.
+LF eq : n -> n -> type =
+| refl : eq N N
+;
+
+LF le : n -> n -> type =
+| le-z : le z N
+| le-s : le N M -> le (s N) (s M)
+;
+
+rec le! : {N : [ |- n]} {M : [ |- n]} [ |- le N M] -> [ |- le N M] =
+mlam N => mlam M => fn d => d;
+
+rec eq! : {N : [ |- n]} {M : [ |- n]} [ |- eq N M] -> [ |- eq N M] =
+mlam N => mlam M => fn d => d;
+
+% F2's claim, le N N for a proof of le N M, stated the way Calf states it (D4).
+% A restate checks; it does not refine, so M := N never happens and the line is refused.
+rec bad : {N : [ |- n]} {M : [ |- n]} {D : [ |- le N M]} [ |- eq N M] =
+mlam N => mlam M => mlam D =>
+let [ |- X] = le! [ |- N] [ |- N] [ |- D] in
+eq! [ |- N] [ |- M] [ |- refl]
+;

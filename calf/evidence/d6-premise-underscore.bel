@@ -1,0 +1,24 @@
+--coverage
+
+LF n : type =
+| z : n
+| s : n -> n
+;
+
+LF less : n -> n -> type =
+| less-one : less N (s N)
+| less-transitive : less N1 N3 -> less N3 N2 -> less N1 N2
+;
+
+rec less! : {N1 : [ |- n]} {N2 : [ |- n]} [ |- less N1 N2] -> [ |- less N1 N2] =
+mlam N1 => mlam N2 => fn d => d;
+
+% The contract's first draft of D6: an unnamed premise is _ in the pattern. Beluga refuses it.
+rec t : {N1 : [ |- n]} {N2 : [ |- n]} {D : [ |- less N1 N2]} [ |- less N1 (s N2)] =
+mlam N1 => mlam N2 => mlam D =>
+less! [ |- N1] [ |- s N2] (case [ |- D] of
+| {N : [ |- n]} ([ |- less-one] : [ |- less N (s N)]) =>
+  less! [ |- N] [ |- s (s N)] [ |- less-transitive less-one less-one]
+| {N1 : [ |- n]} {N3 : [ |- n]} {N2 : [ |- n]} ([ |- less-transitive _ _] : [ |- less N1 N2]) =>
+  let [ |- Q] = less! [ |- N2] [ |- s N2] [ |- less-one] in
+  less! [ |- N1] [ |- s N2] [ |- less-transitive D Q]);

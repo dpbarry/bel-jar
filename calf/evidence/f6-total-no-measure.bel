@@ -1,0 +1,19 @@
+LF n : type =
+| z : n
+| s : n -> n
+;
+
+% eq (s z) z has no inhabitant: refl only proves eq N N.
+LF eq : n -> n -> type =
+| refl : eq N N
+;
+
+% A bare / total / does not ask for coverage either.
+rec bad : {N : [ |- n]} [ |- eq N z] =
+/ total /
+mlam N => case [ |- N] of
+| [ |- z] => [ |- refl]
+;
+
+% A closed proof of an uninhabited judgment.
+rec false-proof : [ |- eq (s z) z] = bad [ |- s z];

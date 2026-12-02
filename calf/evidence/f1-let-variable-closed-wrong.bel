@@ -1,0 +1,20 @@
+--coverage
+
+LF n : type =
+| z : n
+| s : n -> n
+;
+
+% eq z (s z) has no inhabitant: refl only proves eq N N.
+LF eq : n -> n -> type =
+| refl : eq N N
+;
+
+% The annotation says eq z (s z); the right-hand side is a proof of eq z z.
+rec bad : [ |- eq z z] -> [ |- eq z (s z)] =
+fn d => case d of
+| [ |- E] => let x : [ |- eq z (s z)] = [ |- E] in x
+;
+
+% A closed proof of an uninhabited judgment.
+rec false-proof : [ |- eq z (s z)] = bad [ |- refl];

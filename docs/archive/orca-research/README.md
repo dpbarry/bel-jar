@@ -63,13 +63,13 @@ run is `residue-run-2026-08-29.txt`.
 | `README.md` | **start here** — failure record, refuted ledger, how to resume |
 | `ORCA-MANDATE.md` | the bar the programme was set: 100%, composition over enumeration |
 | `prover-master-plan.md` | experimental log — 77 numbered entries, newest first |
-| `instruments.md` | index of harnesses in `scratch/probes/` (gitignored) |
+| `instruments.md` | index of the harnesses that were in `scratch/probes/` (not kept) |
 | `orca-research-brief-v3.md`, `-v4.md` | dossiers written for external research passes |
 | `ORCA-KICKOFF.md`, `prover-agent-kickoff.md` | archived onboardings — do not paste as if the thread were live |
 | `arc-2026-08-working-notes.md` | raw research narrative |
 | `residue-run-2026-08-29.txt` | final corrected full-residue sweep |
 
-The experimental instruments live in `scratch/probes/` (gitignored) with their own README.
+The experimental instruments lived in `scratch/probes/` (gitignored) and were not kept; `instruments.md` records what each did.
 
 ## 4. ⭐ The most valuable thing here: the refuted ledger
 

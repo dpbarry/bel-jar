@@ -1328,7 +1328,7 @@ export function branchPairChannel(code, hole) {
 // A 41% share of REJECTIONS is only a 4% share of CHECKS, because those candidates
 // are cheap and clustered in a few holes, while the expensive holes are elsewhere.
 // Reverted under the declared >=20% stake. This is the ROI law again: no completion
-// has ever come from removing candidates. See `scratch/probes/error-census.mjs`.
+// has ever come from removing candidates (measured by an error census; the script was not kept).
 function fillScope(hole, code) {
   const seen = new Set();
   const out = [];
@@ -1937,7 +1937,7 @@ function argFillChoices(desc, rawType, hole, scope, goalBox, code, inlineCalls =
 //
 // ⛔ MEASURED 2026-08-15 — THE ANSWER IS (b). CROWD-OUT IS DEAD; DO NOT RE-TEST IT.
 // A/B over the FULL in-fragment cheap-death class (207 targets, <=50 checks, 66
-// developments, `scratch/probes/cheapdeath-ids.txt`), caps widened 4→64 / 6→96 / 48→512
+// developments; the id list was not kept), caps widened 4→64 / 6→96 / 48→512
 // / 12→128: **207/207 IDENTICAL VERDICTS, 0 changes, +4.4% checks.**
 // So the correct term is not sitting past the cap — it is ABSENT FROM THE POOL.
 // The pool is built by LOOKUP (in-scope names + nullary constructors + the branch

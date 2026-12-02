@@ -2986,6 +2986,7 @@
         }
         if (stored === base) return;
         var found = work2.readConflict(documentId);
+        if (found && found.mine === stored) found = null;
         if (found) {
           conflicted = true;
           base = found.base;

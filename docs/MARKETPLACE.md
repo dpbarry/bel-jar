@@ -144,7 +144,7 @@ the reasons when there are any. Then the listing's words, with no placeholders (
 "Tags (comma-separated)" says how tags are typed), and in the footer how many files go, then Publish (or Publish again)
 for the owner; a collaborator sees how it stands. Publish… is in the Project menu, home's row menu and
 the palette (`project.publish`). On the kit page in every state, both themes; the end-to-end
-probe is `node scratch/probes/probe-publish.mjs` (publish, Draft, the verifier's own program run
+probe is `node scripts/probes/probe-publish.mjs` (publish, Draft, the verifier's own program run
 once, Listed: Checked; a newer version, Types only and why; Unpublish). The reader's page and
 the Library are m4.
 
@@ -181,7 +181,7 @@ Signed out, the account's notices leave the bell.
 
 Gates: `tests/test-remote-notices.mjs` (the words; two devices on the reference server; offline), the
 protocol suite and `test-sync-worker.mjs` (a member hears it too; the cap; a deleted project's notices
-go); `node scratch/probes/probe-publish.mjs` (the verifier runs, the owner's bell has "Predecessor is
+go); `node scripts/probes/probe-publish.mjs` (the verifier runs, the owner's bell has "Predecessor is
 Checked" unread; another device signed in only afterwards finds it read; dismissed there, it is gone from
 the first).
 

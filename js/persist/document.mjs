@@ -274,6 +274,12 @@ export function createDocuments(deps) {
       }
       if (stored === base) return;
       var found = work.readConflict(documentId);
+      // A record whose mine is what storage now holds is being settled: the tab
+      // that chose wrote mine and removes the record next. This tab hears each
+      // write as an event of its own, in order, so it reads the text while the
+      // record still stands; taking it up then would write it back. Nothing is
+      // in conflict with mine here: it is an ordinary change.
+      if (found && found.mine === stored) found = null;
       if (found) {
         conflicted = true;
         base = found.base;

@@ -7,18 +7,40 @@ import { runPersistStackInContext } from './persist-stack.mjs';
 
 /**
  * @param {Record<string, string>} [seed]
- * @param {{ maxChars?: number }} [opts]  maxChars: throw QuotaExceededError past this many stored chars
+ * @param {{ maxChars?: number, eventsAsTasks?: boolean }} [opts]  maxChars: throw QuotaExceededError
+ *   past this many stored chars. eventsAsTasks: as Chrome does it, each tab reads its own copy of
+ *   the storage, and another tab's write reaches that copy only with its `storage` event, each
+ *   event a task of its own, in order. A tab then reads the storage as of the last event it has
+ *   heard, and its microtasks run between two events from one burst of writes. The default
+ *   is one storage every tab reads, and events delivered synchronously, inside the write.
  */
 export function makeBrowserStorage(seed, opts = {}) {
   const m = new Map(Object.entries(seed || {}));
   const tabs = new Set();
+  const views = new Map(); // tab → the storage as that tab has heard it (eventsAsTasks)
   const limit = () => (opts.maxChars == null ? Infinity : opts.maxChars);
   let writer = null;
   const used = () => [...m].reduce((n, [k, v]) => n + k.length + v.length, 0);
   function broadcast(key, newValue = null) {
+    if (opts.eventsAsTasks && writer && views.has(writer)) {
+      const own = views.get(writer);
+      if (key === null) own.clear();
+      else if (newValue === null) own.delete(key);
+      else own.set(key, newValue);
+    }
     for (const tab of tabs) {
       if (tab === writer) continue;
-      for (const fn of tab.listeners) fn({ key, newValue, storageArea: tab.storage });
+      const deliver = () => {
+        const view = views.get(tab);
+        if (view) {
+          if (key === null) view.clear();
+          else if (newValue === null) view.delete(key);
+          else view.set(key, newValue);
+        }
+        for (const fn of tab.listeners) fn({ key, newValue, storageArea: tab.storage });
+      };
+      if (opts.eventsAsTasks) setTimeout(deliver, 0);
+      else deliver();
     }
   }
   const storage = {
@@ -48,7 +70,12 @@ export function makeBrowserStorage(seed, opts = {}) {
     set maxChars(n) { opts.maxChars = n; },
   };
   // Each tab's `storage` must be the same object the store compares against.
-  storage._attach = (tab) => { tabs.add(tab); };
+  storage._attach = (tab) => {
+    tabs.add(tab);
+    if (opts.eventsAsTasks) views.set(tab, new Map(m));
+  };
+  /** What `tab` reads: its own copy under eventsAsTasks, else the one storage. */
+  storage._viewOf = (tab) => views.get(tab) || null;
   storage._as = (tab, fn) => { const prev = writer; writer = tab; try { return fn(); } finally { writer = prev; } };
   return storage;
 }
@@ -67,6 +94,12 @@ export function openTab(storage, extras = {}) {
     get(target, prop) {
       if (prop === 'setItem' || prop === 'removeItem' || prop === 'clear') {
         return (...args) => storage._as(tab, () => target[prop](...args));
+      }
+      const view = storage._viewOf(tab);
+      if (view) {
+        if (prop === 'getItem') return (k) => (view.has(String(k)) ? view.get(String(k)) : null);
+        if (prop === 'key') return (i) => (i >= 0 && i < view.size ? [...view.keys()][i] : null);
+        if (prop === 'length') return view.size;
       }
       const v = target[prop];
       return typeof v === 'function' ? v.bind(target) : v;

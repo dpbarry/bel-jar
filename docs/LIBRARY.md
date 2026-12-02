@@ -4,7 +4,7 @@ The Library is where Beluga developments are found and read: the ones that come 
 projects people publish (docs/MARKETPLACE.md §3). It was the editor's file tree of examples; since
 13 November 2026 it is one catalogue of **records**, a view of home and a panel and window in the
 editor, and Explore (m4) is the same thing. Designed with Dean on 12 and 13 November 2026 (the mockup
-is `scratch/mock/library.html`).
+is `dev/mock/library.html`).
 
 ## 1. Records
 
@@ -175,5 +175,5 @@ files and all. `privacy.html` says what anyone can read of a published project.
   opened, the panel's add, a record opened in the window from the panel (nothing drops down), one
   file added alone and into a suite, a file inserted into the open one (its menu above the window),
   the palette.
-- `node scratch/probes/probe-publish.mjs`: published, verified, then found and read in the Library
+- `node scripts/probes/probe-publish.mjs`: published, verified, then found and read in the Library
   signed out on another device, and gone once unpublished.

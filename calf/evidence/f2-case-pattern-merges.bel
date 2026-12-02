@@ -1,0 +1,25 @@
+--coverage
+
+LF n : type =
+| z : n
+| s : n -> n
+;
+
+% eq z (s z) has no inhabitant: refl only proves eq N N.
+LF eq : n -> n -> type =
+| refl : eq N N
+;
+
+LF le : n -> n -> type =
+| le-z : le z N
+| le-s : le N M -> le (s N) (s M)
+;
+
+% No let: an ordinary case whose only branch is annotated le N N. Coverage must refuse it.
+rec bad : {N : [ |- n]} {M : [ |- n]} [ |- le N M] -> [ |- eq N M] =
+mlam N => mlam M => fn d => case d of
+| [ |- E] : [ |- le N N] => [ |- refl]
+;
+
+% A closed proof of an uninhabited judgment.
+rec false-proof : [ |- eq z (s z)] = bad [ |- z] [ |- s z] [ |- le-z];

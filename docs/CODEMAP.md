@@ -72,6 +72,7 @@ The two pages, and every address between them, are [PERSIST §5.11](PERSIST.md).
 | **Beluga runtime** | [`beluga-client.js`](../js/beluga/beluga-client.js) | `beluga-run*`, `beluga-worker.js` (checker always on worker); the one table of builds (`BUILDS`: Wasm CPS by default, Wasm direct, and JS CPS (id `stable`) where Wasm cannot run; Settings > Beluga > Build version) and `beluga-runtime-load.js`, which loads a JS or a Wasm build into a worker; the instruments that measure them: [`scripts/runtime-bench/`](../scripts/runtime-bench/), [`tests/_beluga-runtime.mjs`](../tests/_beluga-runtime.mjs) (any build in Node), [`wasm-runtime.md`](wasm-runtime.md) |
 | **Library / corpus** | [`docs/LIBRARY.md`](LIBRARY.md), [`library/`](../library/) | Generated [`library.js`](../js/library/library.js), `records.json` |
 | **Style** | [`css/style.css`](../css/style.css) | Tokens → concern files → `components/`; `responsive` last. Every `var(--x)` must name a real token — [`test-css-tokens.mjs`](../tests/test-css-tokens.mjs) fails the build otherwise, because an undefined property drops the whole declaration in silence |
+| **Calf (Pre-Calf)** | [`calf/contract.md`](../calf/contract.md) first; [`calf/pre-calf.mjs`](../calf/pre-calf.mjs) (`.sbel` → Beluga, and Beluga's verdict back at the `.sbel` line) | [`calf/evidence/`](../calf/evidence/) (one `.bel` per claim about Beluga; `node calf/evidence/run.mjs`), `calf/examples/`, `tests/test-calf.mjs` + `tests/test-calf-beluga.mjs`; the language is [`calf.md`](calf.md). A Node tool, not in the site (`.assetsignore`) |
 | **Tests / scripts** | [`tests/`](../tests/), [`scripts/`](../scripts/) | One `npm test`; prover probes `scripts/prover-*.mjs` |
 
 **Root `js/editor-src/*`:** substrate + barrel only — `editor.mjs`; parser/tokens; `language` / `tree-walk` / `tree-helpers` / `name-resolve` / `infix` / `lint-units` / `aliases`; `edit-history` / `editor-prefs` / `editor-doc-prep`; `project-paths`. Everything else goes in a domain folder.
@@ -112,7 +113,8 @@ Owners publish system nouns next to their module (`Persist`, `BelEditor`, `Toast
 | `js/editor-src/beluga-parser.js` | Generated from `beluga.grammar` |
 | `js/editor-cm.bundle.js` | Generated — `node scripts/build-editor.mjs` |
 | `js/**/*.js` leaves + `js/shell.js` | Generated from `.mjs` — `npm run build:shell`; never hand-edit |
-| `scratch/` | Local only: `probes/` (research), `machine-transfer/` (devops), dumps — gitignored except README |
+| `scratch/` | Local throwaways only: `machine-transfer/` (devops), Calf measurements, dumps — gitignored except README |
+| `scripts/probes/` | Committed probes and measurements run by path (account, sync, sharing, header, case completion); `dev/mock/` holds the Library mock |
 | `scripts/` | Committed npm-wired tools only — not scratch |
 | `tests/fixtures/`, `results/` | Test samples / harness outputs |
 

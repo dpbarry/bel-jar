@@ -1,0 +1,22 @@
+--coverage
+
+LF n : type =
+| z : n
+| s : n -> n
+;
+
+LF less : n -> n -> type =
+| less-one : less N (s N)
+| less-transitive : less N1 N3 -> less N3 N2 -> less N1 N2
+;
+
+rec less! : {N1 : [ |- n]} {N2 : [ |- n]} [ |- less N1 N2] -> [ |- less N1 N2] =
+mlam N1 => mlam N2 => fn d => d;
+
+% The same two facts through the restate (D4): accepted.
+rec t : {N : [ |- n]} {D : [ |- less z N]} [ |- less z (s N)] =
+mlam N => mlam D =>
+let [ |- P] = less! [ |- N] [ |- s N] [ |- less-one] in
+let [ |- Q] = less! [ |- z] [ |- s N] [ |- less-transitive D P] in
+less! [ |- z] [ |- s N] [ |- Q]
+;

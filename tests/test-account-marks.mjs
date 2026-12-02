@@ -1,7 +1,7 @@
 // The header's account marks, their pure halves: how the cloud draws each sync
 // state (js/account/cloud-glyphs.mjs) and which pictures are GitHub identicons
 // to be inset rather than cropped (js/account/avatar.mjs). How they look is
-// held by scratch/shot-header.mjs in both themes; what reaches the page, by
+// held by scripts/probes/shot-header.mjs in both themes; what reaches the page, by
 // probe-account.
 import { cloudLook, cloudSvg } from '../js/account/cloud-glyphs.mjs';
 import { identiconBackground, identiconColours } from '../js/account/avatar.mjs';

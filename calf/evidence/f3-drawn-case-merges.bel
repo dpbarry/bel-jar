@@ -1,0 +1,27 @@
+--coverage
+
+LF n : type =
+| z : n
+| s : n -> n
+;
+
+% eq z (s z) has no inhabitant: refl only proves eq N N.
+LF eq : n -> n -> type =
+| refl : eq N N
+;
+
+LF le : n -> n -> type =
+| le-z : le z N
+| le-s : le N M -> le (s N) (s M)
+;
+
+% Calf D6 shape: each branch draws its rule, annotated with its conclusion, as
+% case rule ... is would emit. Both drawings are wrong: they claim M = N.
+rec bad : {N : [ |- n]} {M : [ |- n]} [ |- le N M] -> [ |- eq N M] =
+mlam N => mlam M => fn d => case d of
+| ([ |- le-z] : [ |- le z z]) => [ |- refl]
+| {N1 : [ |- n]} {P : [ |- le N1 N1]} ([ |- le-s P] : [ |- le (s N1) (s N1)]) => [ |- refl]
+;
+
+% A closed proof of an uninhabited judgment.
+rec false-proof : [ |- eq z (s z)] = bad [ |- z] [ |- s z] [ |- le-z];

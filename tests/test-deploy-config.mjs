@@ -110,7 +110,7 @@ const uploaded = [];
 const up = new Set(uploaded);
 
 const privatePaths = [/^\.git\//, /^\.git[a-z]*$/, /(^|\/)\.dev\.vars/, /^server\//, /^\.wrangler\//, /^node_modules\//,
-  /^Beluga-W\//, /^tests\//, /^scripts\//, /^scratch\//, /^dev\//, /^docs\//, /^wrangler\.jsonc$/, /\.md$/, /^package(-lock)?\.json$/];
+  /^Beluga-W\//, /^tests\//, /^scripts\//, /^scratch\//, /^calf\//, /^dev\//, /^docs\//, /^wrangler\.jsonc$/, /\.md$/, /^package(-lock)?\.json$/];
 for (const re of privatePaths) {
   const hit = uploaded.find((p) => re.test(p));
   expect(!hit, `nothing matching ${re} is uploaded (found ${hit})`);

@@ -163,8 +163,10 @@
     // Explorer error indicator: .cfg via cfg lint cache; .bel/.elf via dev-check + live beluga (derived, not persisted).
     function explorerFileDiag(fileId, fileName) {
       const low = String(fileName || '').toLowerCase();
-      if (low.endsWith('.cfg')) {
-        if (cfgHasDanglingEntry(fileName)) return 'warning';
+      const isCfg = low.endsWith('.cfg');
+      if (isCfg || ProjectSource.isCalfPath(fileName)) {
+        // A Calf file's check is its own editor's (calf/editor-plan.md step 4), kept as a suite file's is.
+        if (isCfg && cfgHasDanglingEntry(fileName)) return 'warning';
         const activeId = getPersist() ? getPersist().getCurrentFileId() : Persist.getActiveFileId();
         const lint = fileId === activeId ? liveFileLint() : cfgTabLint.get(fileId);
         if (lint && lint.errors > 0) return 'error';
@@ -253,6 +255,9 @@
       if (!btn) return;
       if (file && /\.cfg$/i.test(file.name)) {
         setTip(btn, 'Run suite');
+      } else if (file && ProjectSource.isCalfPath(file.name)) {
+        // It checks as you write; the button checks now, without waiting for a pause.
+        setTip(btn, 'Check');
       } else if (file && moduleNameFor(file.id)) {
         // First suite member has no prelude — ordinary Run, still Ctrl+click for the suite.
         const hasPrelude = !!(ProjectSource.buildPrelude

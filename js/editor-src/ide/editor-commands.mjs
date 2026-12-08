@@ -55,8 +55,19 @@ export function stepThrough(positions, pos, forward) {
   return positions[positions.length - 1];
 }
 
+/**
+ * Where an editor of another language stops for `kind` ('decl', 'case'), when it says
+ * (`navStarts`: the .calf editor, by Calf's layout); null when it leaves it to the engine.
+ */
+function editorNavStarts(kind) {
+  const ed = global.CurrentEditor;
+  return ed && typeof ed.navStarts === 'function' ? ed.navStarts(kind) || [] : null;
+}
+
 /** Top-level declaration starts, in document order. */
 function declStarts() {
+  const own = editorNavStarts('decl');
+  if (own) return own;
   const ed = global.CurrentEditor;
   const eng = ed && typeof ed.getSemanticEngine === 'function' ? ed.getSemanticEngine() : null;
   const snap = eng && typeof eng.getSnapshot === 'function' ? eng.getSnapshot() : null;
@@ -83,6 +94,8 @@ function cycleUnfinished(view, forward) {
 
 /** `case` branch starts, from the syntax tree — a Beluga proof's real structure. */
 function caseBranchStarts(view) {
+  const own = editorNavStarts('case');
+  if (own) return own;
   const out = [];
   syntaxTree(view.state).iterate({
     enter(node) {
@@ -337,6 +350,17 @@ function liveView() {
   return ed && typeof ed.getView === 'function' ? ed.getView() : null;
 }
 
+/**
+ * The live view, unless the open editor names `id` among the commands it cannot run (`lacks`:
+ * the .calf editor). As the palette's editor commands are gated (app-command-palette.mjs), so
+ * these are: not offered, and `Commands.run` refuses them.
+ */
+function viewFor(id) {
+  const ed = global.CurrentEditor;
+  if (ed && ed.lacks && typeof ed.lacks.has === 'function' && ed.lacks.has(id)) return null;
+  return liveView();
+}
+
 let installed = false;
 
 /**
@@ -352,12 +376,12 @@ export function installEditorCommands() {
     const fn = all[id];
     C.attach(id, {
       run: () => {
-        const view = liveView();
+        const view = viewFor(id);
         if (!view) return false;
         view.focus();
         return fn(view) !== false;
       },
-      when: () => !!liveView(),
+      when: () => !!viewFor(id),
     });
   }
   for (const id of Object.keys(MACRO_COMMANDS)) {

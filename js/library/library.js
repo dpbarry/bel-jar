@@ -2375,7 +2375,8 @@
     }
     function editor() {
       const ed = typeof opts.getEditor === "function" ? opts.getEditor() : null;
-      return ed && activeFile() && typeof ed.insertTop === "function" ? ed : null;
+      const f = activeFile();
+      return ed && f && isSource(f.name) && typeof ed.insertTop === "function" ? ed : null;
     }
     async function addPart(record, node, into, suite) {
       const P = global3.Persist;

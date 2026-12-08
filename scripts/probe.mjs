@@ -46,7 +46,9 @@ try {
   // 180: Pad square brackets (set.pad-brackets, bindable, in the palette), 2026-10-16.
   // 181: Share Project… (project.share, in the palette, not bindable), 2026-11-01.
   // 182: Publish Project… (project.publish, in the palette, not bindable), 2026-11-12.
-  check(reg.total === 182, `registry holds 182 commands (got ${reg.total})`);
+  // 183: Download Beluga (calf.download-beluga, bindable, in the palette), 2026-12-08.
+  // 184: Toggle Calf's Checks (calf.toggle-checks, bindable, in the palette), 2026-12-08.
+  check(reg.total === 184, `registry holds 184 commands (got ${reg.total})`);
   check(reg.unwired.length === 0, 'every palette command has behaviour attached', reg.unwired.join(', '));
   check(reg.chordedUnwired.length === 0,
     'every command that ships a chord has behaviour behind it', reg.chordedUnwired.join(', '));
@@ -177,7 +179,7 @@ try {
     unbound: [...document.querySelectorAll('.jar-kb__chord.is-empty')].length,
   }));
   console.log('  sheet:', JSON.stringify(sheet));
-  check(sheet.rows === 169, `sheet renders every bindable command (got ${sheet.rows})`);
+  check(sheet.rows === 171, `sheet renders every bindable command (got ${sheet.rows})`);
   check(
     sheet.sections.join(',') === 'File,Edit,Motion,Navigate,Prover,Run,View,Settings,Account,Tools',
     'sheet section headers appear once each, in SECTION_ORDER',
@@ -206,8 +208,8 @@ try {
     'and nothing inside it scrolls separately', scrollports.innerScrollports.join(' | '));
   check(scrollports.filterSticky === 'sticky',
     'the command filter sticks as you scroll past it', scrollports.filterSticky);
-  check(/169 commands · 20 bound/.test(sheet.count), 'filter count reads right', sheet.count);
-  check(sheet.unbound === 149, `unbound rows render as empty chords (got ${sheet.unbound})`);
+  check(/171 commands · 20 bound/.test(sheet.count), 'filter count reads right', sheet.count);
+  check(sheet.unbound === 151, `unbound rows render as empty chords (got ${sheet.unbound})`);
   await page.screenshot({ path: path.join(outDir, 'keybindings-sheet.png') });
 
   // ── filtering ───────────────────────────────────────────────────────────────

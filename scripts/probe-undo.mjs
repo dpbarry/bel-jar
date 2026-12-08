@@ -712,6 +712,55 @@ try {
     await wait(700);
   }
 
+  // ── 14. a .calf file: the same history, in the Calf editor ────────────────
+  //
+  // The Calf editor is a second mount (calf/editor-plan.md E5), recorded by the same
+  // `editHistoryListener`. A typed word undoes exactly, caret included; and an undo that reaches
+  // back into the .calf file from a Beluga file brings it to the front, in the Calf editor (not
+  // the Beluga one), its text as the step left it.
+  {
+    const calfId = await page.evaluate(() => {
+      const id = Persist.createFile('undo-probe/notes.calf');
+      Persist.openFile(id);
+      return id;
+    });
+    await page.evaluate((id) => window.belJarSwitchToFileForHistory(id), calfId);
+    await wait(1200);
+    const inCalf = () => page.evaluate(() => CurrentEditor.getView().dom.classList.contains('jar-editor--calf'));
+    check(await inCalf(), '.calf: the file opens in the Calf editor');
+    await page.click('.cm-content');
+    await type('syntax', 260);
+    await key('Enter', 260);
+    const calfLineStart = await snap();
+    await type('notation', 400);
+    await undoOnce();
+    const calfUndone = await snap();
+    check(calfUndone.doc === calfLineStart.doc && calfUndone.head === calfLineStart.head,
+      '.calf: a typed word undoes exactly, text and caret',
+      `${JSON.stringify(calfUndone.doc)} ${where(calfUndone)} vs ${JSON.stringify(calfLineStart.doc)} ${where(calfLineStart)}`);
+    await redoOnce();
+    check((await snap()).doc.endsWith('notation'), '.calf: and redoes');
+
+    const otherId = await page.evaluate(() => {
+      const id = Persist.createFile('undo-probe/other.bel');
+      Persist.openFile(id);
+      return id;
+    });
+    await page.evaluate((id) => window.belJarSwitchToFileForHistory(id), otherId);
+    await wait(1200);
+    check(!(await inCalf()), '.calf: the Beluga file beside it opens in the Beluga editor');
+    await page.click('.cm-content');
+    await type('LF t : type.', 400);
+    await undoOnce();
+    await wait(400);
+    await undoOnce();
+    await wait(1200);
+    const reached = await page.evaluate(() => ({ active: Persist.getActiveFileId(), doc: CurrentEditor.getValue() }));
+    check(reached.active === calfId && await inCalf() && reached.doc === calfLineStart.doc,
+      '.calf: undo reaches back into the .calf file, in the Calf editor, as the step left it',
+      JSON.stringify({ ...reached, want: calfLineStart.doc, calf: await inCalf() }));
+  }
+
   check((await toasts()).length === 0, 'the whole probe raised no toasts');
 } catch (e) {
   crash = e;

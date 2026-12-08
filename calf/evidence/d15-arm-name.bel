@@ -1,0 +1,33 @@
+--coverage
+
+LF n : type =
+| z : n
+| s : n -> n;
+
+LF sum : n -> n -> n -> type =
+| sum-z : sum z N N
+| sum-s : sum N1 N2 N3 -> sum (s N1) N2 (s N3);
+
+rec sum! : {N1 : [ |- n]} {N2 : [ |- n]} {N3 : [ |- n]} [ |- sum N1 N2 N3] -> [ |- sum N1 N2 N3] =
+mlam N1 => mlam N2 => mlam N3 => fn d => d;
+
+rec sum-s-rh : {N1 : [ |- n]} {N2 : [ |- n]} {N3 : [ |- n]} {D1 : [ |- sum N1 N2 N3]} [ |- sum N1 (s N2) (s N3)] =
+/ total d1 (sum-s-rh n1 n2 n3 d1) /
+mlam N1 => mlam N2 => mlam N3 => mlam D1 =>
+case [ |- D1] of
+| [ |- sum-z] => [ |- sum-z]
+| [ |- sum-s I] => let [ |- H] = sum-s-rh [ |- _] [ |- _] [ |- _] [ |- I] in [ |- sum-s H];
+
+rec plus1 : {N : [ |- n]} [ |- sum N (s z) (s N)] =
+/ total n (plus1 n) /
+mlam N =>
+case [ |- N] of
+| [ |- z] => [ |- sum-z]
+| [ |- s N] => let [ |- F] = plus1 [ |- N] in [ |- sum-s F];
+
+% A drawn case with its declarations erased, whose line names a metavariable only they bound: free, refused.
+rec t : {N1 : [ |- n]} {N2 : [ |- n]} {N3 : [ |- n]} {D : [ |- sum N1 N2 N3]} [ |- sum N1 (s z) (s N1)] =
+mlam N1 => mlam N2 => mlam N3 => mlam D =>
+case [ |- D] of
+| [ |- sum-z] => plus1 [ |- z]
+| [ |- sum-s I] => plus1 [ |- s M];

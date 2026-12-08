@@ -17,15 +17,17 @@ export function relPathFromPickerFile(file, opts) {
   return rel;
 }
 
-/** Signature files in the order their suite files give, then the suite files. */
+/** Signature files in the order their suite files give, then the suite files, then Calf files by path. */
 export function projectEntriesFromRawEntries(rawEntries) {
   const belEntries = [];
   const elfEntries = [];
   const cfgEntries = [];
+  const calfEntries = [];
   for (const entry of rawEntries) {
     if (ProjectSource.isCfgPath(entry.name)) cfgEntries.push(entry);
     else if (ProjectSource.isElfPath(entry.name)) elfEntries.push(entry);
     else if (ProjectSource.isBelPath(entry.name)) belEntries.push(entry);
+    else if (ProjectSource.isCalfPath(entry.name)) calfEntries.push(entry);
   }
   const belPaths = belEntries.map((e) => e.name);
   const sigPaths = belPaths.concat(elfEntries.map((e) => e.name));
@@ -42,13 +44,15 @@ export function projectEntriesFromRawEntries(rawEntries) {
     : sigPaths.slice().sort();
   const projectEntries = orderedSig.map((p) => byPath.get(p)).filter(Boolean);
   for (const cfg of cfgEntries) projectEntries.push(cfg);
-  return { projectEntries, belCount: belPaths.length, sigCount: sigPaths.length };
+  calfEntries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  for (const calf of calfEntries) projectEntries.push(calf);
+  return { projectEntries, belCount: belPaths.length, sigCount: sigPaths.length, calfCount: calfEntries.length };
 }
 
 export async function projectEntriesFromPickerFiles(all, opts) {
   const rawEntries = [];
   for (const file of all) {
-    if (!ProjectSource.isProjectSourcePath(file.name)) continue;
+    if (!ProjectSource.isProjectSourcePath(file.name) && !ProjectSource.isCalfPath(file.name)) continue;
     rawEntries.push({ name: relPathFromPickerFile(file, opts), text: await file.text() });
   }
   return projectEntriesFromRawEntries(rawEntries);
@@ -64,19 +68,21 @@ export function activeCfgByDirFor(projectEntries) {
 
 /**
  * The files of a picked folder, as a project named after it: { name, entries,
- * activeCfgByDir, firstBel }, or null when it holds no signature file.
+ * activeCfgByDir, firstBel }, or null when it holds neither a Beluga file nor a Calf file.
+ * `firstBel` is the file opened first: the first Beluga file, or else the first Calf file.
  */
 export async function folderAsProject(all) {
-  const { projectEntries, belCount } = await projectEntriesFromPickerFiles(all, { stripRoot: true });
-  if (!belCount) return null;
+  const { projectEntries, belCount, calfCount } = await projectEntriesFromPickerFiles(all, { stripRoot: true });
+  if (!belCount && !calfCount) return null;
   const first = all[0];
   const name = first && first.webkitRelativePath ? first.webkitRelativePath.split('/')[0] : 'Imported';
   const bel = projectEntries.filter((e) => ProjectSource.isBelPath(e.name));
+  const calf = projectEntries.filter((e) => ProjectSource.isCalfPath(e.name));
   return {
     name,
     entries: projectEntries,
     activeCfgByDir: activeCfgByDirFor(projectEntries),
-    firstBel: bel.length ? bel[0].name : null,
+    firstBel: bel.length ? bel[0].name : calf.length ? calf[0].name : null,
   };
 }
 

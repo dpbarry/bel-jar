@@ -39,6 +39,9 @@ const ROWS = [
   { id: 'file.upload-folder', title: 'Upload Folder', section: 'File', scope: 'global', palette: true },
   { id: 'file.import-folder', title: 'Import Folder as New Project', section: 'File', scope: 'global', palette: true },
   { id: 'file.download', title: 'Download Current File', section: 'File', scope: 'global', palette: true },
+  // A .calf file's Beluga, as its reading shows it, as a .bel file (calf/editor-plan.md E2): the
+  // Download in the reading's header, offered while a .calf file has elaborated.
+  { id: 'calf.download-beluga', title: 'Download Beluga', section: 'File', scope: 'global', palette: true, keybindable: true },
   // The whole project as a zip: how work outlives a browser that clears its storage.
   { id: 'project.download', title: 'Download Project', section: 'File', scope: 'global', palette: true },
   // Every version the cloud keeps, and Restore (js/ui/version-history.mjs): signed in only.
@@ -650,6 +653,9 @@ const ROWS = [
   // The `⟲` widget in the status strip is the same panel; a surface you can only
   // reach by clicking is one the palette and the `:` line cannot offer.
   { id: 'view.edit-history', title: 'Toggle Edit History', section: 'View', scope: 'global', palette: true, keybindable: true, ex: ['undolist'] },
+  // The checks Calf adds, in a .calf file's Beluga reading: hidden first, shown on request
+  // (calf/contract.md D15). The button in the reading's header, offered while it has elaborated.
+  { id: 'calf.toggle-checks', title: "Toggle Calf's Checks", section: 'View', scope: 'global', palette: true, keybindable: true },
   { id: 'view.settings', title: 'Open Settings…', section: 'View', scope: 'global', palette: true, keybindable: true },
   { id: 'fold.all', title: 'Fold All', section: 'View', scope: 'editor', palette: true, keybindable: true },
   { id: 'fold.unfold-all', title: 'Unfold All', section: 'View', scope: 'editor', palette: true, keybindable: true },

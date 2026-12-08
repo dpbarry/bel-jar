@@ -1,8 +1,10 @@
 # Calf — a paper-proximate proof language over Beluga
 
-**Status:** design. Pre-Calf, the elaborator for the closed fragment over Sasybel's surface, is
-built to [`calf/contract.md`](../calf/contract.md) (`calf/`). Target: a working language by
-**31 December 2026**.
+**Status:** design. The elaborator for closed terms with binders, reading `.calf` (§6), is
+built to [`calf/contract.md`](../calf/contract.md) (`calf/calf.mjs`; `sum` and `vsound` end to
+end), and a `.calf` file opens in BelJar's editor: coloured, checked as it is written, with its
+Beluga in the output pane ([`calf/editor-plan.md`](../calf/editor-plan.md)). Target: a working
+language by **31 December 2026**.
 
 **One sentence.** Calf is a language for writing PL metatheory the way it is written on paper —
 drawn rules, named facts, paper contexts — elaborated into Beluga and checked by Beluga, so
@@ -316,7 +318,7 @@ Structure is §3; this is feel.
 
 1. **Cite by name.** Facts you will use have names; justifications cite them. No "by the
    previous line." The names make the DAG explicit (§7) and are what the elaborator reasons over.
-2. **The author's notation is the notation.** Mixfix templates, e.g. `judgment oft: Γ ⊢ exp : tp`.
+2. **The author's notation is the notation.** Mixfix templates, e.g. `notation oft : Γ ⊢ exp : tp`.
    Unicode and ASCII are spellings of one token (`⊢`/`|-`, `⇓`/`=>>`, `·`/`empty`); the editor
    may normalise. R1 keeps this from becoming ambiguity.
 3. **Rules are drawn** — premises, bar, name, conclusion.
@@ -339,36 +341,64 @@ finishing a Calf line requires reading generated Beluga, the surface has failed.
 
 Not frozen. Record each choice here when it is made.
 
+**Decided 2 December 2026** (contract D14, `calf/plan.md`), and read by `calf/calf.mjs`:
+
 ```calf
 syntax
-  exp ::= z | suc exp | lam x. exp[x] | app exp exp
-  variables x y : exp
+  exp ::= z | suc exp | lambda x. exp[x] | app exp exp
+  variables x : exp
 
-judgment value: exp value
+notation value : exp value
 
-  E value
-  ---------------- val-suc
-  (suc E) value
+  E1 value
+  --------------- val-s
+  (suc E1) value
 
-judgment eval: exp ⇓ exp
+notation eval : exp eval exp
 
-  D1 : E1 ⇓ (lam x. E[x])
-  D2 : E2 ⇓ V2
-  D3 : E[V2] ⇓ V
-  ------------------------- ev-app
-  (app E1 E2) ⇓ V
+  E1 eval E2
+  ------------------------- ev-s
+  (suc E1) eval (suc E2)
 
-theorem value-soundness:
-  if D : E ⇓ V then V value.
+theorem val-sound : if D : E eval E' then E' value.
 
 proof by induction on D.
 
-  case rule ev-suc, with I : E1 ⇓ E2, so V = suc E2:
-    H : E2 value   by induction hypothesis on I.
-    V value        by rule val-suc on H.
+  case rule
+    I : E1 eval E2
+    ------------------------- ev-s
+    (suc E1) eval (suc E2)
+
+    H : E2 value by induction hypothesis on I.
+    (suc E2) value by rule val-s on H.
 
 qed
 ```
+
+- **Lines and indentation.** A declaration starts at the left margin; what belongs to it is
+  indented under it, with spaces. No `;`, `end` words or `is`.
+- **Syntax.** `syntax` comes first in a file. One category per line, `|` starting a line
+  continues one, and `variables x : exp` declares the variables. There is no `terminals` line:
+  any other word in a production is a terminal.
+- **Notations.** `notation`, not `judgment`. Rules are drawn under it: premises, the dashes with
+  the rule's name, the conclusion on the next line. A notation may not use `if`, `then`, `and`,
+  `by` or `.`, which Calf reads.
+- **Statements.** `theorem T : if D : J and N : n then J'.`, each hypothesis named; with nothing
+  assumed, `theorem T : J.` A metavariable not named after `if` is universal; one only after
+  `then` is declined.
+- **Proofs.** `proof by <justification>.` or `proof` with lines under it; `qed` ends it. A fact
+  is `[X :] J by <justification>.`
+- **Cases are drawn.** `case rule` with the rule drawn under it, as declared, then the case's
+  lines; a term split has `case <term>`.
+- **Comments** are `%` and `%{ … }%`. No noise words yet; `then` is now read in statements, so
+  it cannot join §5.7's set.
+- **Not adopted from the earlier sketch:** `judgment` (Dean kept `notation`), and the one-line
+  case header `case rule ev-suc, with I : E1 ⇓ E2, so V = suc E2:`. The header was measured: it
+  is checked as well as a drawing, except for `ev-let`, whose premise writes `E2` only as
+  `E2[E1]`. There Beluga cannot rebuild a case that does not say what the subject is, and its
+  refusal carries no line (`calf/plan.md` §2).
+- **Deferred:** Unicode and ASCII spellings of one token (§5.2), so the examples write `eval`,
+  not `⇓`.
 
 **Justification spellings.** All of these are the one production of §3.2. The words are for the
 reader; the elaborator sees `by <name> on <facts>`.
@@ -387,9 +417,10 @@ reader; the elaborator sees `by <name> on <facts>`.
 `by search` is an **editor action**, not a justification: search proposes, and the buffer gains
 an ordinary Calf line.
 
-**Open surface questions**, to resolve here when the corpus forces them: the statement
-terminator; freshness of names bound by a split; how membership in `Γ` is spelled; whether
-unused conclusions must be named; how a judgment declares which contexts it lives over.
+**Open surface questions**, to resolve here when the corpus forces them: how membership in `Γ`
+is spelled; how a judgment declares which contexts it lives over. Settled by D14 and D6: the
+statement terminator (`.`), freshness of the names a case binds (they are new), and whether
+unused premises must be named (no).
 
 ## 7. One proof, three readings
 
@@ -494,13 +525,15 @@ BelJar is a browser IDE for Beluga: two runtimes glued by `window` globals. Atla
 - **Never edit** `Beluga-W/src/core/` or other semantic OCaml without explicit permission; the
   shim is `Beluga-W/src/web/beluga_web.ml`, rebuilt by `_rebuild/rebuild.ps1`.
 - **The checker is always on a web worker** (`js/beluga/`).
-- **New modules go in a domain folder** — for Calf, `js/editor-src/calf/`. Root `editor-src/*`
-  is substrate and barrel only. Pre-Calf, the Node elaborator for the closed fragment, is
-  `calf/` at the root (contract §6) until it becomes the file type.
+- **New modules go in a domain folder**: for Calf, `js/editor-src/calf/`. Root `editor-src/*`
+  is substrate and barrel only. The elaborator is `js/editor-src/calf/elaborator.mjs`, pure, so
+  the browser loads it; `calf/calf.mjs` is its command line and Node checker (contract §6).
 - **Seam:** the shell does not ES-import `editor-src`. Glue is system-noun globals and
   `beljar:*` events.
-- **Grammar:** a sibling Lezer `calf.grammar` beside [`beluga.grammar`](../beluga.grammar) is
-  the default; a second parser stack needs a reason.
+- **Grammar:** there is none yet, and that is decided (editor plan E1). Highlighting is a line
+  tokenizer over the reader's own token rules, so there is one definition of a token; a Lezer
+  `calf.grammar` comes back with the tree reading (§11.2), which needs a parser that recovers
+  from errors.
 - **Checking, holes, search:** [`semantic-engine.mjs`](../js/editor-src/semantic/semantic-engine.mjs),
   [`settlement.mjs`](../js/editor-src/semantic/settlement.mjs),
   [`hole-goal-system.mjs`](../js/editor-src/prover/hole-goal-system.mjs), [`ORCA.md`](ORCA.md),
@@ -678,6 +711,14 @@ selection shared across Calf, tree and Beluga; the tree editable and patching so
 That last clause is the gate. A correspondence surface that only renders finished proofs is a
 screenshot, and it is the failure mode these things usually have.
 
+*Where it stands (2 December).* Built ([`calf/editor-plan.md`](../calf/editor-plan.md)): the
+file type and its persistence; the live check, Calf's refusals and Beluga's at the `.calf` line;
+and the Beluga reading in the output pane, in place of the REPL, linked line to line both ways, kept and marked stale
+while the text does not elaborate. Not yet: the tree, the library, holes, and the value-granular
+links of §11.1 (the line map links lines, not values). Since 8 December the reading shows the
+Beluga a person would write for the proof, the checks Calf adds (restates, case declarations)
+erased, with a button to show them; Beluga checks the form with them (contract D15).
+
 *The language.* **§3.3 predicts that schema alternation, several contexts, lexicographic
 measures and existential *use* need no new constructs.** Delivering them is the experiment that
 tests the basis. **Closed when** those four land with only the two additions §3.4 allows. If any
@@ -745,6 +786,16 @@ right `let` of a rule with premises fails coverage (F5), and ascription crashes 
 judgment does: a plain conversion check, no refinement, every seeded misstatement refused at its
 line (F7). Coverage is asked for only by `--coverage` or a totality line naming its measure; a
 bare `/ total /` derives a false proof with a case missing (F6).
+
+**Coverage and binders** (2 December 2026, contract F8). Even when asked, Beluga does not check
+coverage for a rule with a premise that substitutes into a metavariable (`eval (E V2) V`, the
+shape of `ev-app` and `ev-let`). A split that leaves such a rule out is accepted, and so is one
+that draws it narrower than the rule while keeping the substitution. A closed proof of an empty
+type follows on every build, even with every rule drawn, and Beluga's own
+`mini-ml/vsound-explicit.bel` with its `ev_l` case deleted is accepted too. What is caught: a
+drawing that fixes the substituted metavariable so the substitution is computed away, a
+substitution only in a conclusion, and first-order rules. `vsound.sbel`'s own `ev-let` case is
+drawn narrower than its rule and passes. Files: `calf/evidence/f8-*`.
 
 **The corpus.** 412 `.bel` paths across `Beluga-W/examples/` and `library/`, but only **217
 distinct contents** — `library/` is very largely a byte-identical mirror, so ⛔ **it cannot serve

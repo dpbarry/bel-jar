@@ -1,0 +1,25 @@
+--coverage
+
+LF exp : type =
+| lam : (exp -> exp) -> exp
+| app : exp -> exp -> exp;
+
+% the control: the same, with the premise first-order (eval V2 V)
+LF eval : exp -> exp -> type =
+| ev-lam : eval (lam (\x. E x)) (lam (\x. E x))
+| ev-app : eval E1 (lam (\x. E x)) -> eval E2 V2 -> eval V2 V -> eval (app E1 E2) V;
+
+% only abstractions are islam: islam (app _ _) has no inhabitant
+LF islam : exp -> type =
+| is-lam : islam (lam (\x. E x));
+
+% False: app (lam x. x) (lam x. x) evaluates, and is not an abstraction. The ev-app case is
+% left out, and coverage does not notice.
+rec all-lam : {E : [ |- exp]} {V : [ |- exp]} [ |- eval E V] -> [ |- islam E] =
+/ total d (all-lam e v d) /
+mlam E => mlam V => fn d => case d of
+| [ |- ev-lam] => [ |- is-lam];
+
+% so a closed inhabitant of islam (app …), which has none
+rec witness : [ |- islam (app (lam \x. x) (lam \x. x))] =
+all-lam [ |- app (lam \x. x) (lam \x. x)] [ |- lam \x. x] [ |- ev-app ev-lam ev-lam ev-lam];

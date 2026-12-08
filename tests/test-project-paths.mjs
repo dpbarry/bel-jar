@@ -1,5 +1,6 @@
 import {
   isBelPath,
+  isCalfPath,
   isCfgEntryToken,
   isCfgPath,
   isCfgSourceEntry,
@@ -26,6 +27,10 @@ expect(isElfPath('x.elf'), 'elf');
 expect(isCfgPath('x.cfg'), 'cfg');
 expect(isProjectSourcePath('lemma'), 'extensionless is project source');
 expect(!isProjectSourcePath('readme.md'), 'other extensions excluded');
+expect(isCalfPath('grp/vsound.calf') && isCalfPath('X.CALF'), 'calf');
+expect(!isBelPath('x.calf') && !isSignaturePath('x.calf') && !isCfgPath('x.calf') && !isElfPath('x.calf'),
+  'a .calf file is not Beluga: not a signature file, not a suite file (calf/editor-plan.md E3)');
+expect(!isProjectSourcePath('x.calf') && !isCfgEntryToken('x.calf'), 'a .calf file is never a .cfg entry');
 
 expect(isCfgEntryToken('name'), 'extensionless cfg entry');
 expect(isCfgEntryToken('base.bel'), 'bel cfg entry');

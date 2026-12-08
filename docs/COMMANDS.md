@@ -115,6 +115,7 @@ which-key and Available Keys pick it up with no further work.
 | Every substitute the style passage names comes from the measured table | `probe:keymap` |
 | A window opened from Settings is actually on top | `probe:app` |
 | The `⟲` widget counts the live stack and its panel travels through the real undo | `test-status-strip-history.mjs` + `probe:undo` |
+| A command the open file's editor cannot run is not offered | `probe:calf` |
 
 Gates: `npm test` (Node, ~90s) · `npm run probe:app` (routine, ~25s) ·
 `npm run probe:keymap` (this layer, deep) · `npm run probe:undo` (undo/redo + the
@@ -656,6 +657,34 @@ keystrokes in all three styles).
 *macro* already means a recorded keystroke sequence in both Vim and Emacs, and the strip prints
 `REC @a` beside it. The command ID stays `keys.macros` and `:macros` stays an alias: ids are the
 stable contract, because a user's stored keybindings are keyed by them.
+
+## ⛔ An editor names what it cannot run (`lacks`)
+
+Each kind of file has its own editor: the Beluga editor, a suite's `.cfg`, a `.calf` file
+(`calf/editor-plan.md`). Not every one can run every editor command, and a surface may only
+offer what works. So an editor names what it cannot run in `lacks`, a Set on its API (for
+`.calf`, `CALF_LACKS` in `editor.mjs`: format, rename, reindent, the name features, the
+prover, unfinished proofs, holes and goals, the graph). While it is open, those commands'
+`when` is false, whoever attached them: `onEditor` in `app-command-palette.mjs`, and
+`viewFor` in `editor-commands.mjs` for the commands the editor attaches itself (Reindent and
+the hole count were offered on a `.calf` file until 2026-12-08 because only the first asked).
+The palette and the command line leave them out, and run anyway they refuse.
+The editor's own keymap is built without them (`buildRemappableEditorKeymap`'s third
+argument), and a shell command that needs the Beluga editor (`run.here`) asks the same
+question. So do the two whose answer is the REPL, Run Project and Clear Output: while a
+`.calf` file is open, the output pane shows its Beluga instead. `probe:calf` holds it, with a
+Beluga file beside it as the control.
+
+What a `.calf` file has in their place: Download Beluga (`calf.download-beluga`, the File
+section), offered while its Beluga has elaborated, and the download button in the pane's
+header runs it; Toggle Calf's Checks (`calf.toggle-checks`, the View section), offered at the
+same time, which shows or hides the checks Calf adds in the reading, as the button before
+Download and the reading menu's checked row do (`calf/editor-plan.md` §6).
+Next and Previous Declaration and Case step through Calf's own layout: an editor that knows
+where its stops are says so (`navStarts` on its API, `calfNavPoints` for `.calf`), and
+`editor-commands.mjs` asks it before the Beluga engine.
+
+---
 
 ## Where each surface gets its answer
 

@@ -12,13 +12,19 @@ import {
   placeholder,
   rectangularSelection,
 } from '@codemirror/view';
-import { defaultKeymap, history, indentLess, indentMore, insertNewline, toggleComment, undo, redo, selectAll } from '@codemirror/commands';
+import { defaultKeymap, history, indentLess, indentMore, insertNewline, insertNewlineAndIndent, toggleComment, undo, redo, selectAll } from '@codemirror/commands';
 import { openSearchPanel, findNext, findPrevious, SearchCursor } from '@codemirror/search';
 import { searchPanel } from './ide/search-panel.mjs';
 import { inducedEnterEdit, inducedLayout } from './ide/induced-layout.mjs';
 import { ensureSyntaxTree, foldAll, foldKeymap, indentRange, indentUnit, syntaxTree, unfoldAll } from '@codemirror/language';
-import { diagnosticCount, forceLinting, linter } from '@codemirror/lint';
+import { diagnosticCount, forEachDiagnostic, forceLinting, linter } from '@codemirror/lint';
 import { beluga } from './language.mjs';
+import { calf, calfNavPoints } from './calf/calf-language.mjs';
+import { calfLinter, calfDiagnosticHover } from './calf/calf-check.mjs';
+import { Decline, translate } from './calf/elaborator.mjs';
+import { mountBelugaReading, calfLinkedField, showCalfLinked } from './calf/beluga-reading.mjs';
+import { readingFileName, readingForm, isBlankCalf, readingGlyphs, spellBeluga } from './calf/reading-model.mjs';
+import { isCalfPath } from './project-paths.mjs';
 import { formatCommand, formatSource, formatString } from './format/document-format.mjs';
 import { collectComments } from './format/basics.mjs';
 import { highlightDocRange } from './format/source-render.mjs';
@@ -28,7 +34,7 @@ import {
   scheduleJumpToRange, scheduleViewportRestore,
   resolveJumpRange, captureViewportLocal,
 } from './ide/viewport.mjs';
-import { aliases } from './aliases.mjs';
+import { aliases, getAliasPairs } from './aliases.mjs';
 import { memberSpanFromTree } from './harpoon/scan-file-holes.mjs';
 
 export {
@@ -224,10 +230,11 @@ export {
 } from './semantic/merge-decl-signatures.mjs';
 import { navSemanticTick } from './ide/navigation.mjs';
 import { rename, startRename, cancelRenameIfActive, isRenaming, renameSessionChanged } from './ide/rename.mjs';
-import { contextMenu } from './ide/context-menu.mjs';
+import { contextMenu, calfContextMenu, cmdRow } from './ide/context-menu.mjs';
+import { record as recordJump } from './ide/jump-list.mjs';
 import { findReferences } from './ide/refs-panel.mjs';
 import {
-  flashExtension, goToDefinition, jumpToRange, jumpToReference, jumpToNextError, jumpToPrevError,
+  flashExtension, flashLineAt, goToDefinition, jumpToRange, jumpToReference, jumpToNextError, jumpToPrevError,
   listDocumentProblems, revealBinder, revealInInspector, peekRange,
 } from './ide/ide-actions.mjs';
 import { holeAt, canIntro, splitTargetsOf, runIntro, runFill, runSplit } from './prover/hole-actions.mjs';
@@ -251,6 +258,7 @@ import {
   readKeymapStylePref,
   buildEditorChromeTheme,
   buildToggleableExtensions,
+  buildEditingToggleables,
   bracketKeymapExtension,
   buildSelectionExtensions,
 } from './editor-prefs.mjs';
@@ -561,11 +569,11 @@ function refreshSettlementLint(view) {
   });
 }
 
-function buildRemappableEditorKeymap(semanticEngine, keymapStyle) {
+function buildRemappableEditorKeymap(semanticEngine, keymapStyle, extraOmitIds = null) {
   const style = normalizeKeymapStyle(keymapStyle ?? readEditorPrefs().keymapStyle);
   const g = typeof window !== 'undefined' ? window : self;
   const KB = g.Keybindings;
-  const omitIds = remappableOmitIds(style);
+  const omitIds = [...remappableOmitIds(style), ...(extraOmitIds || [])];
   const omit = Object.create(null);
   for (const id of omitIds) omit[id] = true;
 
@@ -581,15 +589,17 @@ function buildRemappableEditorKeymap(semanticEngine, keymapStyle) {
     if (!omit['edit.format']) fallback.push({ key: 'Alt-Shift-f', run: wrap('edit.format', formatCommand) });
     if (!omit['edit.find']) fallback.push({ key: 'Mod-f', run: wrap('edit.find', openSearchPanel) });
     if (!omit['edit.toggle-comment']) fallback.push({ key: 'Mod-/', run: wrap('edit.toggle-comment', toggleComment) });
-    fallback.push({ key: 'F12', run: wrap('nav.definition', (view) => goToDefinition(view)) });
-    fallback.push({ key: 'Shift-F12', run: wrap('nav.references', (view) => findReferences(view)) });
-    fallback.push({
-      key: 'F8',
-      run: wrap('nav.next-hole', (view) => cycleHole(view, semanticEngine, 1)),
-      shift: wrap('nav.prev-hole', (view) => cycleHole(view, semanticEngine, -1)),
-    });
+    if (!omit['nav.definition']) fallback.push({ key: 'F12', run: wrap('nav.definition', (view) => goToDefinition(view)) });
+    if (!omit['nav.references']) fallback.push({ key: 'Shift-F12', run: wrap('nav.references', (view) => findReferences(view)) });
+    if (!omit['nav.next-hole']) {
+      fallback.push({
+        key: 'F8',
+        run: wrap('nav.next-hole', (view) => cycleHole(view, semanticEngine, 1)),
+        shift: wrap('nav.prev-hole', (view) => cycleHole(view, semanticEngine, -1)),
+      });
+    }
     fallback.push(...editHistoryKeymap());
-    fallback.push({ key: 'F2', run: wrap('edit.rename', (view) => startRename(view)) });
+    if (!omit['edit.rename']) fallback.push({ key: 'F2', run: wrap('edit.rename', (view) => startRename(view)) });
     if (!omit['edit.select-all']) fallback.push({ key: 'Mod-a', run: wrap('edit.select-all', selectAll) });
     if (!omit['edit.autocomplete']) fallback.push({ key: 'Ctrl-Space', run: wrap('edit.autocomplete', toggleEditorAutocomplete) });
     return fallback;
@@ -842,6 +852,10 @@ function mountAuxEditor(parentEl, options, documentId, docPath) {
       ...auxFileExtensions(ph, handleDocChange, initialDark, themeCompartment, isCfg ? documentId : null),
       diagCompartment.of(buildDiagLintExtensions(null, editorPrefs)),
       chromeCompartment.of(buildEditorChromeTheme(editorPrefs)),
+      // ⛔ Declared, not `view.dom.classList.add`: CodeMirror rewrites the editor's class
+      // attribute whenever its own classes change (focus adds cm-focused), and a class added by
+      // hand went with it, so the app, the graph and the inspector stopped knowing a .cfg editor.
+      EditorView.editorAttributes.of({ class: 'jar-editor--aux jar-editor--cfg' }),
       EditorView.updateListener.of((update) => {
         if (diagnosticCount(update.state) !== diagnosticCount(update.startState)) {
           refreshStatusDot();
@@ -850,7 +864,6 @@ function mountAuxEditor(parentEl, options, documentId, docPath) {
     ],
   });
   const view = new EditorView({ parent: parentEl, state });
-  view.dom.classList.add('jar-editor--aux', 'jar-editor--cfg');
   if (options.persist && typeof options.persist.setCheckpointProviders === 'function') {
     // A cfg has no semantic checkpoint; its text still has to meet a change
     // made underneath it the same way a proof's does.
@@ -1010,6 +1023,492 @@ function mountAuxEditor(parentEl, options, documentId, docPath) {
 }
 
 
+// ── Calf (calf/editor-plan.md) ────────────────────────────────────────────────
+//
+// A .calf file gets the editing every file gets (E5): the keymap styles, macros, brackets,
+// undo through EditHistory, search, folding, the editor's settings and themes, in the order the
+// Beluga editor has them. It gets nothing that reads Beluga: no aliases (E4: `->` and `→` are
+// different tokens to Calf until S3), no hover, completion, rename, format, holes or semantic
+// engine. Its check is calf/calf-check.mjs, on the Beluga worker.
+
+/**
+ * Editor commands the Calf editor cannot run: left out of its keys, and not offered (`lacks`).
+ * Reindent is here because a .calf file's indentation is what it says (D14): reindenting would
+ * guess it from the line above, and could change a proof. Unfinished proofs, holes and goals are
+ * the Beluga engine's words; a .calf file has none of them.
+ */
+const CALF_LACKS = Object.freeze([
+  'edit.format', 'edit.rename', 'edit.autocomplete', 'edit.reindent',
+  'nav.symbol', 'nav.definition', 'nav.references', 'nav.enclosing-decl', 'nav.binder', 'nav.inspector',
+  'nav.next-hole', 'nav.prev-hole', 'nav.next-unfinished', 'nav.prev-unfinished',
+  'prover.hole-intro', 'prover.hole-split', 'prover.hole-fill', 'prover.open-in-harpoon',
+  'prover.case-accept', 'prover.case-fill', 'prover.case-dismiss', 'prover.count-holes', 'prover.goal-at-cursor',
+  'tools.graph', 'tools.inspector',
+]);
+
+/** Is the line at `pos` in view, whole? */
+function lineInView(view, pos) {
+  const sd = view.scrollDOM;
+  if (!sd.clientHeight) return true;
+  const block = view.lineBlockAt(pos);
+  const off = view.documentTop - sd.getBoundingClientRect().top + sd.scrollTop;
+  return block.top + off >= sd.scrollTop - 1 && block.bottom + off <= sd.scrollTop + sd.clientHeight + 1;
+}
+
+function calfToggleables(prefs) {
+  return [
+    ...buildEditingToggleables(prefs),
+    calf({ highlight: prefs.syntaxHighlight !== false }),
+  ];
+}
+
+function mountCalfEditor(parentEl, options, documentId, docPath) {
+  const g = globalRef();
+  const initialDark = options.dark ?? isDocumentDarkTheme();
+  const themeCompartment = new Compartment();
+  const chromeCompartment = new Compartment();
+  const diagCompartment = new Compartment();
+  const ideCompartment = new Compartment();
+  const bracketKeymapCompartment = new Compartment();
+  const remappableKeymapCompartment = new Compartment();
+  const keymapStyleCompartment = new Compartment();
+  const selectionCompartment = new Compartment();
+  const scrollPastEndCompartment = new Compartment();
+  const editorPrefs = readEditorPrefs();
+  const initialDoc = sanitizePastedPlainText(options.doc ?? '');
+  let view = null;
+  let destroyed = false;
+
+  // What the check knows: whether a run is pending for the text on screen, the last verdict for
+  // it, and the last text Calf elaborated (the Beluga reading shows that one, marked stale when the
+  // text has moved on: docs/calf.md §11.2).
+  const check = { pending: false, result: null, resultText: null };
+  // What the Beluga reading shows: the last elaboration that succeeded, and why the text on screen
+  // is not it (`text` is the Calf text these are of). Calf elaborates on a short pause of its own,
+  // apart from the check, so the reading follows the text and is stale only while the text does
+  // not elaborate. A file of nothing but comments is no elaboration and no refusal: it is empty.
+  const reading = { tr: null, declined: null, text: null };
+  const listeners = new Set();
+  const snapshot = () => {
+    const text = view ? view.state.doc.toString() : initialDoc;
+    return {
+      pending: check.pending,
+      status: check.resultText === text && check.result ? check.result.status : null,
+      problems: check.resultText === text && check.result ? check.result.problems : [],
+      elaboration: reading.tr,
+      declined: reading.declined,
+      stale: !!reading.declined,
+    };
+  };
+  const notify = () => {
+    const snap = snapshot();
+    for (const fn of listeners) {
+      try { fn(snap); } catch (e) { console.error(e); }
+    }
+  };
+  const checkBel = (bel) => {
+    const C = g.BelugaClient;
+    if (!C || typeof C.checkResult !== 'function') return Promise.reject(new Error('Beluga is not loaded'));
+    return C.checkResult(bel);
+  };
+  function onCheckState({ pending, text, result }) {
+    if (destroyed || !view) return;
+    const current = view.state.doc.toString();
+    if (text !== current) return;            // a run for text that has moved on: another follows
+    check.pending = pending;
+    if (!pending) {
+      check.result = result;
+      check.resultText = text;
+    }
+    refreshStatusDot();
+    showReading();
+    notify();
+  }
+
+  let column = null;
+  let readingName = null;
+  let elaborateTimer = null;
+  const caretLine = () => view.state.doc.lineAt(view.state.selection.main.head).number;
+  function elaborateNow() {
+    elaborateTimer = null;
+    if (destroyed || !view) return;
+    const text = view.state.doc.toString();
+    reading.text = text;
+    if (isBlankCalf(text)) {
+      reading.tr = null;
+      reading.declined = null;
+    } else {
+      try {
+        reading.tr = translate(text);
+        reading.declined = null;
+      } catch (e) {
+        reading.declined = e instanceof Decline
+          ? { line: e.line, message: e.message }
+          : { line: null, message: `Calf stopped: ${e && e.message}` };
+      }
+    }
+    showReading();
+    notify();
+  }
+  // The reading, with Beluga's own output when it refused the elaboration shown: only when the
+  // verdict and the elaboration are of the text on screen, so a mark is never on another text.
+  function showReading() {
+    if (!column || destroyed || !view) return;
+    const text = view.state.doc.toString();
+    const current = reading.text === text && !reading.declined;
+    const name = readingFileName(liveName());
+    if (name !== readingName) column.setFileName(readingName = name);
+    const refused = current && check.resultText === text && check.result && check.result.status === 'refused';
+    column.show({ tr: reading.tr, declined: reading.declined, calfText: reading.text || '', refusal: refused ? check.result.raw : null });
+  }
+
+  // The reading as Download saves it: the form on screen, spelled as the reading draws it, named
+  // after the file. With no reading mounted, the shown form (D15).
+  const liveName = () => {
+    const P = g.Persist;
+    const f = P && typeof P.listFiles === 'function' ? (P.listFiles() || []).find((x) => x.id === documentId) : null;
+    return (f && f.name) || docPath;
+  };
+  const readingText = () => {
+    const f = readingForm(reading.tr, column ? column.form() : 'shown');
+    return f ? spellBeluga(f.bel, readingGlyphs(getAliasPairs())).text : '';
+  };
+  function downloadBeluga() {
+    const text = readingText();
+    const D = g.DownloadZip;
+    if (!text || !D || typeof D.downloadTextFile !== 'function') return false;
+    D.downloadTextFile(text.endsWith('\n') ? text : text + '\n', readingFileName(liveName()));
+    return true;
+  }
+  // The checks Calf adds, shown or hidden in the reading (`calf.toggle-checks`).
+  function toggleChecks() {
+    if (!column || !reading.tr) return false;
+    column.setForm(column.form() === 'checked' ? 'shown' : 'checked');
+    return true;
+  }
+  // The header's buttons and the menus' rows run the commands, so they are the palette's act.
+  const runCommand = (id, fallback) => () => {
+    const C = g.Commands;
+    if (C && typeof C.run === 'function' && C.get && C.get(id)) return C.run(id);
+    return fallback();
+  };
+  const runDownload = runCommand('calf.download-beluga', () => downloadBeluga());
+  const runToggleChecks = runCommand('calf.toggle-checks', () => toggleChecks());
+
+  /**
+   * A click on a Beluga line (or Go to, or the line a stale note names): the caret to the start
+   * of its Calf line's text, the line flashed as every jump lands, scrolled only if it is out of
+   * sight, and the jump remembered, so Jump Back returns.
+   */
+  function pickCalfLine(line) {
+    if (destroyed || !view) return;
+    const doc = view.state.doc;
+    const ln = doc.line(Math.min(Math.max(1, line), doc.lines));
+    const pos = ln.from + (ln.text.length - ln.text.trimStart().length);
+    const P = g.Persist;
+    recordJump({ fileId: P && typeof P.getActiveFileId === 'function' ? P.getActiveFileId() : null, pos: view.state.selection.main.head });
+    view.dispatch({
+      selection: { anchor: pos },
+      effects: lineInView(view, pos) ? [] : EditorView.scrollIntoView(pos, { y: 'center' }),
+    });
+    flashLineAt(view, pos);
+    view.focus();
+  }
+  function scheduleElaborate() {
+    if (elaborateTimer) clearTimeout(elaborateTimer);
+    elaborateTimer = setTimeout(elaborateNow, 150);
+  }
+
+  const extensions = [
+    EditorView.clipboardInputFilter.of((text) =>
+      text == null || text === '' ? text ?? '' : sanitizePastedPlainText(text)
+    ),
+    scrollPastEndCompartment.of(scrollPastEndExtensions(editorPrefs)),
+    searchPanel(),
+    history(),
+    selectionCompartment.of(buildSelectionExtensions(editorPrefs)),
+    dropCursor(),
+    rectangularSelection(),
+    crosshairCursor(),
+    bracketKeymapCompartment.of(bracketKeymapExtension(editorPrefs)),
+    keymapStyleCompartment.of(buildKeymapStyleExtensions(editorPrefs.keymapStyle)),
+    statusStripFeed(readKeymapStylePref),
+    macroRecorder(),
+    remappableKeymapCompartment.of(
+      Prec.high(keymap.of(buildRemappableEditorKeymap(null, editorPrefs.keymapStyle, CALF_LACKS)))
+    ),
+    keymap.of([
+      { key: 'Enter', run: insertNewlineAndIndent, shift: insertNewline },
+      { key: 'F3', run: findNext, shift: findPrevious },
+      // ⛔ Not `...historyKeymap`: undo and redo are EditHistory's, in the keymap above
+      // (the note in `baseExtensions`).
+      indentOrInsertTab, ...defaultKeymap, ...foldKeymap,
+    ]),
+    placeholder('Write Calf here. A file starts with syntax.'),
+    editorChrome(),
+    gutterTooltipBand(),
+    flashExtension(),
+    calfLinkedField,
+    calfDiagnosticHover(),
+    calfContextMenu(() => [
+      cmdRow('calf.download-beluga', 'Download Beluga', '', { disabled: !reading.tr, onSelect: runDownload }),
+    ]),
+    calfLinter({ checkBel, onState: onCheckState, options: lintLinterOptions() }),
+    diagCompartment.of(buildDiagLintExtensions(null, editorPrefs)),
+    themeCompartment.of(cmThemeExtensions(initialDark)),
+    chromeCompartment.of(buildEditorChromeTheme(editorPrefs)),
+    ideCompartment.of(calfToggleables(editorPrefs)),
+    EditorView.updateListener.of((update) => {
+      if (column && (update.selectionSet || update.docChanged)) column.linkTo(caretLine());
+      if (!update.docChanged) return;
+      check.pending = true;
+      scheduleElaborate();
+      refreshStatusDot();
+      notify();
+      if (typeof options.onDocChange === 'function') options.onDocChange(update.state.doc.toString());
+    }),
+  ];
+  if (documentId) extensions.push(editHistoryListener(documentId));
+  // Declared, as the .cfg editor's is (above): a class added by hand does not survive focus.
+  extensions.push(EditorView.editorAttributes.of({ class: 'jar-editor--calf' }));
+
+  view = new EditorView({ parent: parentEl, state: EditorState.create({ doc: initialDoc, extensions }) });
+  let dark = initialDark;
+  let lastPrefs = editorPrefs;
+  const readingLook = () => [cmThemeExtensions(dark), buildEditorChromeTheme(lastPrefs)];
+  // The Beluga reading goes where the shell says (`readingHost`: the output pane, in place of
+  // the REPL; calf/editor-plan.md E2). Mounted without one, the file is edited and checked as
+  // ever, and nothing shows its Beluga.
+  if (options.readingHost) column = mountBelugaReading(options.readingHost, {
+    look: readingLook(),
+    highlight: editorPrefs.syntaxHighlight !== false,
+    glyphs: getAliasPairs,
+    fileName: readingFileName(liveName()),
+    // A click on a Beluga line puts the caret on the Calf line it came from.
+    onPick: pickCalfLine,
+    // The pointer on a Beluga line tints the Calf lines it answers to.
+    onHover(extent) {
+      if (!destroyed && view) showCalfLinked(view, extent);
+    },
+    onDownload: runDownload,
+    onToggleChecks: runToggleChecks,
+  });
+  elaborateNow();
+  if (column) column.linkTo(caretLine());
+  if (options.persist && typeof options.persist.setCheckpointProviders === 'function') {
+    // No semantic checkpoint; the text meets a change made underneath it as a proof's does.
+    options.persist.setCheckpointProviders({
+      getText: () => view.state.doc.toString(),
+      peekText: () => view.state.doc.toString(),
+      applyExternalText: (next) => applyExternalTextTo(view, next),
+    });
+  }
+  activeEditorView = view;
+  let appliedKeymapStyle = normalizeKeymapStyle(editorPrefs.keymapStyle);
+  activeEditorPrefsApplier = (prefs) => {
+    const nextKeymap = normalizeKeymapStyle(prefs.keymapStyle);
+    const effects = [
+      chromeCompartment.reconfigure(buildEditorChromeTheme(prefs)),
+      ideCompartment.reconfigure(calfToggleables(prefs)),
+      bracketKeymapCompartment.reconfigure(bracketKeymapExtension(prefs)),
+      selectionCompartment.reconfigure(buildSelectionExtensions(prefs)),
+      scrollPastEndCompartment.reconfigure(scrollPastEndExtensions(prefs)),
+      diagCompartment.reconfigure(buildDiagLintExtensions(null, prefs)),
+    ];
+    if (nextKeymap !== appliedKeymapStyle) {
+      // ⛔ A half-recorded macro belongs to the keymap it was being pressed in (as above).
+      abortRecording('Recording cancelled. The editing style changed.');
+      appliedKeymapStyle = nextKeymap;
+      effects.push(
+        keymapStyleCompartment.reconfigure(buildKeymapStyleExtensions(nextKeymap)),
+        remappableKeymapCompartment.reconfigure(
+          Prec.high(keymap.of(buildRemappableEditorKeymap(null, nextKeymap, CALF_LACKS)))
+        ),
+      );
+    }
+    view.dispatch({ effects });
+    lastPrefs = prefs;
+    if (column) {
+      column.setLook(readingLook());
+      column.setHighlight(prefs.syntaxHighlight !== false);
+      showReading();
+    }
+  };
+  function reconfigureRemappableKeymap() {
+    if (destroyed) return;
+    view.dispatch({
+      effects: remappableKeymapCompartment.reconfigure(
+        Prec.high(keymap.of(buildRemappableEditorKeymap(null, appliedKeymapStyle, CALF_LACKS)))
+      ),
+    });
+    // Download's tooltip names its chord, which may be the one just bound.
+    if (column && readingName) column.setFileName(readingName);
+  }
+  if (typeof g.addEventListener === 'function') g.addEventListener('beljar:keybindings-changed', reconfigureRemappableKeymap);
+  // The reading draws the glyphs the alias table gives (`|-` as ⊢): an edit to the table, which
+  // the editor's own settings pass leaves alone (app.mjs `shouldApplyEditorPrefs`), redraws it.
+  const onAliasesChanged = (e) => {
+    const key = e && e.detail ? String(e.detail.key || '') : '';
+    if (/^alias/.test(key) || key === 'settings-import' || key === 'settings-reset-all') showReading();
+  };
+  if (typeof g.addEventListener === 'function') g.addEventListener('beljar:settings-changed', onAliasesChanged);
+
+  statusDots().forEach(wireStatusDotErrorNav);
+
+  function diagnostics() {
+    const out = [];
+    forEachDiagnostic(view.state, (d, from, to) => out.push({ ...d, from, to }));
+    return out;
+  }
+  function lintItems() {
+    return lintTooltipItemsFromDiagnostics(diagnostics(), view.state.doc);
+  }
+  function refreshStatusDot() {
+    if (destroyed || !view) return;
+    const diags = diagnostics();
+    for (const dot of statusDots()) {
+      updateIdeStatusDot(dot, diags, { belugaPending: check.pending, lintItems: lintItems() });
+    }
+    const rows = diags.map((d) => ({
+      line: view.state.doc.lineAt(d.from).number, message: d.message || '', severity: d.severity || 'error',
+    }));
+    const index = getProjectDiagnostics();
+    index.setActiveLive(documentId, rows, { fileName: docPath });
+    index.setObservation(documentId, rows, {
+      fileName: docPath,
+      key: `calf|${fileContentSig(view.state.doc.toString())}|`,
+      source: 'live',
+      quiet: true,
+    });
+    if (typeof g.dispatchEvent === 'function') {
+      const errors = diags.filter((d) => d.severity === 'error').length;
+      g.dispatchEvent(new CustomEvent('beljar:file-lint', {
+        detail: { errors, warnings: diags.length - errors, items: lintItems() },
+      }));
+    }
+  }
+  const lintWatch = EditorView.updateListener.of((update) => {
+    if (diagnosticCount(update.state) !== diagnosticCount(update.startState)
+      || update.transactions.some((tr) => tr.effects.length)) refreshStatusDot();
+  });
+  view.dispatch({ effects: StateEffect.appendConfig.of(lintWatch) });
+  check.pending = true;
+  refreshStatusDot();
+  if (!options.jumpAt) scheduleViewportRestore(view, options.initialLocal, { focus: true });
+
+  const lacks = new Set(CALF_LACKS);
+  return {
+    kind: 'calf',
+    lacks,
+    getDocumentId() { return documentId; },
+    getIdeStatus: () => {
+      const diags = diagnostics();
+      const errors = diags.filter((d) => d.severity === 'error').length;
+      return { errors, warnings: diags.length - errors };
+    },
+    getLintTooltipItems: lintItems,
+    getValue: () => view.state.doc.toString(),
+    setValue(text) { replaceDocNonUndoable(view, text); },
+    setValueNonUndoable(text, opts) { replaceDocNonUndoable(view, text, opts); },
+    replaceDocumentNonUndoable(text, opts) { replaceDocNonUndoable(view, text, opts); },
+    getCurrentFileId() { return documentId; },
+    getFilePath() { return docPath; },
+    flushCheckpoint() {
+      if (options.persist?.flushCheckpoint) options.persist.flushCheckpoint();
+    },
+    focus: () => view.focus(),
+    insertTop(text) {
+      view.dispatch({ changes: { from: 0, to: 0, insert: sanitizePastedPlainText(text ?? '') + '\n\n' } });
+      view.focus();
+    },
+    insertBottom(text) {
+      const cur = view.state.doc.toString();
+      const prefix = cur ? cur.replace(/\s*$/, '') + '\n\n' : '';
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: prefix + sanitizePastedPlainText(text ?? '') } });
+      view.focus();
+    },
+    insertAtSelection(text) {
+      view.dispatch(view.state.replaceSelection(sanitizePastedPlainText(text ?? '')));
+      view.focus();
+    },
+    getView: () => view,
+    getSemanticEngine: () => null,
+    runSyntaxLint: () => [],
+    getDeclSpan: () => null,
+    getMemberSpan: () => null,
+    getCaseBranchSpan: () => null,
+    setDarkTheme(next) {
+      dark = !!next;
+      view.dispatch({ effects: themeCompartment.reconfigure(cmThemeExtensions(dark)) });
+      if (column) column.setLook(readingLook());
+    },
+    destroy() {
+      destroyed = true;
+      listeners.clear();
+      if (elaborateTimer) clearTimeout(elaborateTimer);
+      if (typeof g.removeEventListener === 'function') {
+        g.removeEventListener('beljar:keybindings-changed', reconfigureRemappableKeymap);
+        g.removeEventListener('beljar:settings-changed', onAliasesChanged);
+      }
+      activeEditorPrefsApplier = null;
+      activeEditorView = null;
+      view.destroy();
+      if (column) column.destroy();
+    },
+    refreshLint() { forceLinting(view); refreshStatusDot(); },
+    /** Check now, without waiting for a pause (Run, on a .calf file). */
+    checkNow() { forceLinting(view); return true; },
+    /** Is there Beluga to download: has the file elaborated? (The last elaboration, if stale.) */
+    hasBeluga: () => !!reading.tr,
+    /** Download the reading as a .bel file (`calf.download-beluga`). */
+    downloadBeluga,
+    /** The file's Beluga as the reading draws it, or ''. */
+    getReadingText: readingText,
+    /** Show or hide the checks Calf adds in the reading (`calf.toggle-checks`). */
+    toggleChecks,
+    /** Does the reading show the checks Calf adds (its checked form)? */
+    checksShown: () => !!column && column.form() === 'checked',
+    /** Is there a reading to show them in? */
+    hasReading: () => !!column && !!reading.tr,
+    /**
+     * Where Go to Next/Previous Declaration and Case Branch stop in this file
+     * (calf-language.mjs `calfNavPoints`): `kind` is 'decl' or 'case'; positions, in order.
+     */
+    navStarts(kind) {
+      const doc = view.state.doc;
+      return calfNavPoints(doc.toString(), kind).map((p) => doc.line(p.line).from + p.column);
+    },
+    /** The Beluga reading's own (read-only) view, in the output pane. (Not `getReadingView`:
+     *  that is the Beluga editor's reading for the manuscript export, another shape.) */
+    getBelugaReadingView: () => (column ? column.view : null),
+    /** What the check and the reading know; `fn` hears every change. Returns a stop. */
+    calfState: snapshot,
+    onCalfState(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    jumpToRange(range) { return jumpToRange(view, range); },
+    peekRange(jumpAt) {
+      const resolved = resolveJumpRange(view.state.doc, jumpAt);
+      return resolved ? peekRange(view, resolved) : false;
+    },
+    getViewport() { return captureViewportLocal(view); },
+    applyViewport(local) { scheduleViewportRestore(view, local); },
+    scheduleJumpToRange(jumpAt) { scheduleJumpToRange(view, jumpAt); },
+    restoreViewport() { scheduleViewportRestore(view, options.initialLocal); },
+    listProjectSymbols: () => [],
+    jumpToNextError() { return jumpToNextError(view); },
+    jumpToPrevError() { return jumpToPrevError(view); },
+    undo() { return runEditHistoryUndo(); },
+    redo() { return runEditHistoryRedo(); },
+    selectAll() { return selectAll(view); },
+    openSearch() { return openSearchPanel(view); },
+    toggleComment() { return toggleComment(view); },
+    foldAll() { return foldAll(view); },
+    unfoldAll() { return unfoldAll(view); },
+  };
+}
+
 /** Live check host (check context / suite overlay / file health) lives in editor-check-host. */
 
 export function mount(parentEl, options = {}) {
@@ -1023,6 +1522,7 @@ export function mount(parentEl, options = {}) {
   const isCfgFile = /\.cfg$/i.test(docPath);
   parentEl.replaceChildren();
   if (isCfgFile) return mountAuxEditor(parentEl, options, docId, docPath);
+  if (isCalfPath(docPath)) return mountCalfEditor(parentEl, options, docId, docPath);
 
   const ph = options.placeholder ?? 'Write Beluga code here…';
   const themeCompartment = new Compartment();

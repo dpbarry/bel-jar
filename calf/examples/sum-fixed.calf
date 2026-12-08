@@ -1,0 +1,71 @@
+%{ Example with natural numbers }%
+% Beluga-W/sasybel/examples/sum.sbel, corrected, in Calf (calf/contract.md D14)
+
+syntax
+  n ::= z
+    | s n
+  bool ::= true
+    | false
+
+notation value: n value
+
+  -------------- val-z
+  z value
+
+notation sum: n + n = n
+
+  -------------------- sum-z
+  z + (N ) = (N)
+
+  N1 + N2 = N3
+  ------------------------ sum-s
+  (s N1) + N2 = (s N3)
+
+notation less : n < n
+
+  ------------ less-one
+  n < (s n)
+
+  n1 < n3
+  n3 < n2
+  ------------ less-transitive
+  n1 < n2
+
+theorem z_less_s_z: z < (s z).
+
+proof
+  dsolve : z < (s z) by rule less-one.
+qed
+
+theorem plus1 : if N : n then N + (s z) = (s N).
+
+proof by induction on N.
+
+  case z
+    d2: (z) + (s z) = (s z) by rule sum-z.
+
+  case (s N)
+    F : N + (s z) = (s N) by induction hypothesis on N.
+    (s N) + (s z) = (s (s N)) by rule sum-s on F.
+
+qed
+
+theorem sum-s-rh : if D1 : N1 + N2 = N3 then N1 + (s N2) = (s N3).
+
+proof by induction on D1.
+
+  case rule
+    --------------------- sum-z
+    z + N = N
+
+    dz1 : z + (s N) = (s N) by rule sum-z.
+
+  case rule
+    I : N1' + N2 = N3'
+    ---------------------------- sum-s
+    (s N1') + N2 = (s N3')
+
+    H : N1' + (s N2) = (s N3') by induction hypothesis on I.
+    J : (s N1') + (s N2) = (s s N3') by rule sum-s on H.
+
+qed

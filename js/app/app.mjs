@@ -106,6 +106,9 @@ function mountEditorFor(snapshot, openOpts) {
     filePath: file ? file.name : undefined,
     jumpAt: openOpts && openOpts.jumpAt,
     persist,
+    // A .calf file's output is its Beluga: the pane shows it in place of the REPL while the file
+    // is open (calf/editor-plan.md E2), and the REPL is back when the editor goes.
+    readingHost: document.querySelector('.output-panel'),
     onDocChange: function (text) {
       // text === null on the main editor's input path: persist materializes the
       // live doc lazily at save time (getText provider), so we only mark dirty.
@@ -323,10 +326,25 @@ function isCfgFileName(name) {
   return /\.cfg$/i.test(String(name || ''));
 }
 
-function editorViewIsCfg(ed) {
-  if (!ed || typeof ed.getView !== 'function') return false;
+function isCalfFileName(name) {
+  return /.calf$/i.test(String(name || ''));
+}
+
+// Which editor a file is opened in: the suite file's, Calf's (calf/editor-plan.md), or Beluga's.
+function fileEditorKind(name) {
+  if (isCfgFileName(name)) return 'cfg';
+  if (isCalfFileName(name)) return 'calf';
+  return 'bel';
+}
+
+function editorViewKind(ed) {
+  if (!ed || typeof ed.getView !== 'function') return null;
   const view = ed.getView();
-  return !!(view && view.dom && view.dom.classList.contains('jar-editor--cfg'));
+  const cls = view && view.dom && view.dom.classList;
+  if (!cls) return null;
+  if (cls.contains('jar-editor--cfg')) return 'cfg';
+  if (cls.contains('jar-editor--calf')) return 'calf';
+  return 'bel';
 }
 
 function remountActiveEditor(openOpts) {
@@ -356,7 +374,7 @@ function ensureEditorMatchesFileKind() {
   if (!id) return;
   const file = Persist.getFileById(id);
   if (!file) return;
-  if (isCfgFileName(file.name) !== editorViewIsCfg(editor)) remountActiveEditor();
+  if (fileEditorKind(file.name) !== editorViewKind(editor)) remountActiveEditor();
 }
 
 editor = activeFileId ? mountEditorFor(initialCheckpoint) : null;
@@ -654,7 +672,13 @@ const SIDE_PANELS = {
 // ── File tabs ─────────────────────────────────────────────────────────────────
 
 const editorTabsEl = document.getElementById('editor-tabs');
+// What a suite file's or a Calf file's editor last said, per file, for the tabs and the explorer once it
+// is closed: neither is in the observation store the Beluga files' health comes from.
 const cfgTabLint = new Map();
+
+function lintKeptByTab(name) {
+  return /\.cfg$/i.test(String(name || '')) || ProjectSource.isCalfPath(String(name || ''));
+}
 
 function liveFileLint() {
   const ed = window.CurrentEditor;
@@ -678,7 +702,7 @@ function belFileHealth(fileId) {
 function fileLintCounts(fileId, activeId) {
   const file = Persist.getFileById(fileId)
   const name = file?.name || '';
-  if (/\.cfg$/i.test(name)) {
+  if (lintKeptByTab(name)) {
     return fileId === activeId ? liveFileLint() : cfgTabLint.get(fileId);
   }
   if (ProjectSource.isSignaturePath(name)) {
@@ -712,8 +736,7 @@ function lintTooltipHead(items) {
 }
 
 function explorerFileDiagItems(fileId, fileName) {
-  const low = String(fileName || '').toLowerCase();
-  if (low.endsWith('.cfg')) {
+  if (lintKeptByTab(fileName)) {
     const activeId = Persist.getActiveFileId();
     const ed = window.CurrentEditor;
     if (fileId === activeId && ed && typeof ed.getLintTooltipItems === 'function') {
@@ -935,7 +958,7 @@ function __initAppPeels() {
     mountEditorFor, ensurePersistForFile, syncEditorCmTheme, updateEditorEmptyState,
     renderTabs, renderExplorerTree, updateHeaderContext, updateRunButtonTooltip,
     notifyActiveEditorView, refreshInspector, refreshExplorerActiveAndDiags,
-    scheduleTabLintStyles, liveFileLint, rememberCfgLint, cfgTabLint,
+    scheduleTabLintStyles, liveFileLint, rememberCfgLint, cfgTabLint, lintKeptByTab,
     ensureActiveCfgForDir, ensureEditorMatchesFileKind,
     showToast, projectIsEmpty, enterCanvasIdleView, enterEmptyProjectView,
     deleteProjectFilesById, getExplorerController,
@@ -1279,7 +1302,7 @@ onWin('beljar:file-lint', (ev) => {
   if (!id || !ev.detail) return;
   const file = Persist.getFileById(id)
   if (!file) return;
-  if (/\.cfg$/i.test(file.name)) {
+  if (lintKeptByTab(file.name)) {
     rememberCfgLint(id, ev.detail);
     scheduleTabLintStyles();
     return;

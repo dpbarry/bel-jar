@@ -40,6 +40,9 @@ const ALLOW = new Set([
   'editor-src/prover/prover-synth.mjs',
   'editor-src/prover/prover-certify.mjs',
   'editor-src/harpoon/harpoon-program.mjs',
+  // Calf writes Beluga, and its own messages quote the author's judgments as written: rewriting
+  // `->` as `→` there would change what a line says (calf/editor-plan.md E4).
+  'editor-src/calf/elaborator.mjs',
 ]);
 
 function walk(dir, out) {

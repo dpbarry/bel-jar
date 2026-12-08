@@ -46,9 +46,48 @@ export const EVIDENCE = {
   // F7. the restate: checks the stated judgment, refines nothing
   'f7-restate-blocks-false.bel': { finding: 'F7', expect: 'rejected', correct: 'rejected', line: 28 },
   'target-sum.bel': { finding: 'F7', expect: 'accepted', correct: 'accepted' },
+  // F8. coverage misses a rule left out whole when a premise substitutes into a metavariable
+  'f8-missing-case-false.bel': { finding: 'F8', expect: 'accepted', correct: 'rejected' },
+  'f8-upstream-no-let.bel': { finding: 'F8', expect: 'accepted', correct: 'rejected' },
+  'f8-control-first-order.bel': { finding: 'F8', expect: 'rejected', correct: 'rejected', line: 20 },
+  'f8-control-empty.bel': { finding: 'F8', expect: 'rejected', correct: 'rejected' },
+  'f8-upstream-no-s.bel': { finding: 'F8', expect: 'rejected', correct: 'rejected', line: 26 },
+  'f8-drawn-narrow.bel': { finding: 'F8', expect: 'rejected', correct: 'rejected', line: 19 },
+  'f8-control-drawn-full.bel': { finding: 'F8', expect: 'accepted', correct: 'accepted' },
+  'f8-conclusion-side.bel': { finding: 'F8', expect: 'rejected', correct: 'rejected', line: 19 },
+  // F8, drawn: every rule has a case, but one is drawn narrower than its rule and keeps the substitution
+  'f8-narrow-false.bel': { finding: 'F8', expect: 'accepted', correct: 'rejected' },
+  'f8-narrow-control-empty.bel': { finding: 'F8', expect: 'rejected', correct: 'rejected', line: 27 },
+  'f8-narrow-control-full.bel': { finding: 'F8', expect: 'rejected', correct: 'rejected', line: 22 },
+  'f8-narrow-control-first-order.bel': { finding: 'F8', expect: 'rejected', correct: 'rejected', line: 18 },
+  // binders: what vsound-fixed.calf elaborates to under the contract's rules (§3), written by hand before the code
+  'target-vsound.bel': { finding: 'D13', expect: 'accepted', correct: 'accepted' },
   // D6. an unnamed premise in a drawing: Beluga's limit, designed around (no `correct`: not a defect claim)
   'd6-premise-underscore.bel': { finding: 'D6', expect: 'rejected', line: 22 },
   'd6-premise-named.bel': { finding: 'D6', expect: 'accepted' },
+  // D13. binders in theorems: contextual metavariables, E[t] (no `correct`: Beluga's design, not a defect claim)
+  'd13-contextual.bel': { finding: 'D13', expect: 'accepted' },
+  'd13-function-type.bel': { finding: 'D13', expect: 'rejected', line: 17 },
+  'd13-places.bel': { finding: 'D13', expect: 'accepted' },
+  'd13-no-places-bare.bel': { finding: 'D13', expect: 'rejected', line: 17 },
+  'd13-no-places-empty.bel': { finding: 'D13', expect: 'accepted' },
+  // D3. the argument Beluga fills, for a metavariable with places, carries its context
+  'd3-filler-no-context.bel': { finding: 'D3', expect: 'rejected', line: 25 },
+  // D15. the shown form: what sum-fixed.calf and vsound-fixed.calf show, written by hand before the
+  // code, and each erasure the shown form makes or declines to make
+  'shown-sum.bel': { finding: 'D15', expect: 'accepted', correct: 'accepted' },
+  'shown-vsound.bel': { finding: 'D15', expect: 'accepted', correct: 'accepted' },
+  'd15-split-let.bel': { finding: 'D15', expect: 'crashed', correct: 'rejected' },
+  'd15-split-kept.bel': { finding: 'D15', expect: 'accepted' },
+  'd15-axiom-arg.bel': { finding: 'D15', expect: 'rejected', line: 32 },
+  'd15-axiom-arg-last.bel': { finding: 'D15', expect: 'accepted' },
+  'd15-rule-arg.bel': { finding: 'D15', expect: 'accepted' },
+  'd15-case-on-rule.bel': { finding: 'D15', expect: 'accepted' },
+  'd15-let-fixed-rule.bel': { finding: 'D15', expect: 'accepted', correct: 'accepted' },
+  'd15-arm-name.bel': { finding: 'D15', expect: 'rejected', line: 33 },
+  'd15-arm-kept.bel': { finding: 'D15', expect: 'accepted' },
+  'd15-nested-split.bel': { finding: 'D15', expect: 'accepted' },
+  'd15-premise-underscore.bel': { finding: 'D15', expect: 'accepted' },
 };
 
 const verdictOf = (r) => {

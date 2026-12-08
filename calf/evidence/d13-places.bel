@@ -1,0 +1,26 @@
+--coverage
+
+% let is a word Beluga reserves; let! is accepted as a constructor name
+LF exp : type =
+| z : exp
+| double : (exp -> exp -> exp) -> exp
+| let! : exp -> (exp -> exp) -> exp;
+
+LF value : exp -> type =
+| val-double : value (double (\x. \y. E x y));
+
+LF eval : exp -> exp -> type =
+| ev-let : eval (E2 E1) V -> eval (let! E1 (\x. E2 x)) V;
+
+rec eval! : {E1 : [ |- exp]} {E2 : [ |- exp]} [ |- eval E1 E2] -> [ |- eval E1 E2] =
+mlam E1 => mlam E2 => fn d => d;
+
+% a two-place metavariable: [x:exp, y:exp |- exp], written E[x, y]
+rec two : {E : [x:exp, y:exp |- exp]} [ |- value (double \x. \y. E[x, y])] =
+mlam E => [ |- val-double];
+
+% substitution of terms for both places: E[z, z]
+rec sub : {E : [x:exp, y:exp |- exp]} {V : [ |- exp]} [ |- eval (let! z \x. E[x, x]) V] -> [ |- eval E[z, z] V] =
+mlam E => mlam V => fn d => eval! [ |- E[z, z]] [ |- V] (case d of
+| {E2 : [x:exp |- exp]} {I : [ |- eval E2[z] V]} ([ |- ev-let I] : [ |- eval (let! z \x. E2[x]) V]) =>
+  eval! [ |- E2[z]] [ |- V] [ |- I]);

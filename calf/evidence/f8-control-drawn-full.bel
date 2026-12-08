@@ -1,0 +1,25 @@
+--coverage
+
+LF exp : type =
+| lam : (exp -> exp) -> exp
+| app : exp -> exp -> exp;
+
+% ev-app substitutes into a metavariable in a premise: eval (E V2) V, e[v2] eval v on paper
+LF eval : exp -> exp -> type =
+| ev-lam : eval (lam (\x. E x)) (lam (\x. E x))
+| ev-app : eval E1 (lam (\x. E x)) -> eval E2 V2 -> eval (E V2) V -> eval (app E1 E2) V;
+
+% only abstractions are islam: islam (app _ _) has no inhabitant
+LF islam : exp -> type =
+| is-lam : islam (lam (\x. E x));
+
+% True: what an expression evaluates to is an abstraction.
+rec res-lam : {E : [ |- exp]} {V : [ |- exp]} [ |- eval E V] -> [ |- islam V] =
+/ total d (res-lam e v d) /
+mlam E => mlam V => fn d => case d of
+| [ |- ev-lam] => [ |- is-lam]
+% the control: ev-app drawn as the rule states it
+| {E1 : [ |- exp]} {E : [x:exp |- exp]} {E2 : [ |- exp]} {V2 : [ |- exp]} {V : [ |- exp]}
+  {D1 : [ |- eval E1 (lam \x. E[x])]} {D2 : [ |- eval E2 V2]} {D3 : [ |- eval E[V2] V]}
+  ([ |- ev-app D1 D2 D3] : [ |- eval (app E1 E2) V]) =>
+  res-lam [ |- _] [ |- _] [ |- D3];

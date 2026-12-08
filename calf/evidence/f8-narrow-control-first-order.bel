@@ -1,0 +1,26 @@
+--coverage
+
+LF exp : type =
+| lam : (exp -> exp) -> exp
+| app : exp -> exp -> exp;
+
+% the control: the same, with the premise first-order (eval V2 V)
+LF eval : exp -> exp -> type =
+| ev-lam : eval (lam (\x. E x)) (lam (\x. E x))
+| ev-app : eval E1 (lam (\x. E x)) -> eval E2 V2 -> eval V2 V -> eval (app E1 E2) V;
+
+LF eq : exp -> exp -> type =
+| refl : eq E E;
+
+% the same narrow drawing, of a rule with no substitution: coverage notices
+rec same : {E : [ |- exp]} {V : [ |- exp]} [ |- eval E V] -> [ |- eq E V] =
+/ total d (same e v d) /
+mlam E => mlam V => fn d => case d of
+| {E0 : [x:exp |- exp]} ([ |- ev-lam] : [ |- eval (lam \x. E0[x]) (lam \x. E0[x])]) => [ |- refl]
+| {E1 : [ |- exp]} {E : [x:exp |- exp]} {E2 : [ |- exp]} {V2 : [ |- exp]}
+  {D1 : [ |- eval E1 (lam \x. E[x])]} {D2 : [ |- eval E2 V2]} {D3 : [ |- eval V2 (app E1 E2)]}
+  ([ |- ev-app D1 D2 D3] : [ |- eval (app E1 E2) (app E1 E2)]) => [ |- refl];
+
+% the witness, as in f8-narrow-false.bel
+rec witness : [ |- eq (app (lam \x. x) (lam \x. x)) (lam \x. x)] =
+same [ |- app (lam \x. x) (lam \x. x)] [ |- lam \x. x] [ |- ev-app ev-lam ev-lam ev-lam];

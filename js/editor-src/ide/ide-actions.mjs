@@ -115,6 +115,15 @@ export function flashExtension() {
   return flashField;
 }
 
+/** The jump flash on the line at `pos`, without moving anything (a landing made elsewhere). */
+export function flashLineAt(view, pos) {
+  if (!view?.dom?.isConnected) return false;
+  const from = clampPos(view, pos);
+  view.dispatch({ effects: setFlashEffect.of({ from, to: from }) });
+  scheduleFlashClear(view);
+  return true;
+}
+
 function moveTo(view, range, { flash = true, select = false } = {}) {
   if (!range || !view?.dom?.isConnected) return false;
   // Every jump in the editor funnels through here, so this is the one place

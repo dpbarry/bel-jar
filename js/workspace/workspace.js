@@ -13,6 +13,9 @@
   function isElfPath(name) {
     return String(name || "").toLowerCase().endsWith(".elf");
   }
+  function isCalfPath(name) {
+    return String(name || "").toLowerCase().endsWith(".calf");
+  }
   function isBelPath(name) {
     const low = String(name || "").toLowerCase();
     if (isCfgPath(name) || isElfPath(name)) return false;
@@ -836,6 +839,7 @@
     isCfgPath,
     isElfPath,
     isBelPath,
+    isCalfPath,
     isSignaturePath,
     isProjectSourcePath,
     isCfgEntryToken,

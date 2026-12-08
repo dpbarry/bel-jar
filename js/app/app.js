@@ -321,8 +321,9 @@
     }
     function explorerFileDiag(fileId, fileName) {
       const low = String(fileName || "").toLowerCase();
-      if (low.endsWith(".cfg")) {
-        if (cfgHasDanglingEntry(fileName)) return "warning";
+      const isCfg = low.endsWith(".cfg");
+      if (isCfg || ProjectSource.isCalfPath(fileName)) {
+        if (isCfg && cfgHasDanglingEntry(fileName)) return "warning";
         const activeId = getPersist() ? getPersist().getCurrentFileId() : Persist.getActiveFileId();
         const lint = fileId === activeId ? liveFileLint() : cfgTabLint.get(fileId);
         if (lint && lint.errors > 0) return "error";
@@ -397,6 +398,8 @@
       if (!btn) return;
       if (file && /\.cfg$/i.test(file.name)) {
         setTip(btn, "Run suite");
+      } else if (file && ProjectSource.isCalfPath(file.name)) {
+        setTip(btn, "Check");
       } else if (file && moduleNameFor(file.id)) {
         const hasPrelude = !!(ProjectSource.buildPrelude && ProjectSource.buildPrelude(Persist.listFiles(), file.id, projectFileText));
         setTip(btn, hasPrelude ? "Run suite to here\nCtrl+click: run suite" : "Run\nCtrl+click: run suite");
@@ -437,6 +440,9 @@
   }
   function isElfPath(name) {
     return String(name || "").toLowerCase().endsWith(".elf");
+  }
+  function isCalfPath(name) {
+    return String(name || "").toLowerCase().endsWith(".calf");
   }
   function isBelPath(name) {
     const low = String(name || "").toLowerCase();
@@ -1261,6 +1267,7 @@
     isCfgPath,
     isElfPath,
     isBelPath,
+    isCalfPath,
     isSignaturePath,
     isProjectSourcePath,
     isCfgEntryToken,
@@ -1313,10 +1320,12 @@
     const belEntries = [];
     const elfEntries = [];
     const cfgEntries = [];
+    const calfEntries = [];
     for (const entry of rawEntries) {
       if (ProjectSource2.isCfgPath(entry.name)) cfgEntries.push(entry);
       else if (ProjectSource2.isElfPath(entry.name)) elfEntries.push(entry);
       else if (ProjectSource2.isBelPath(entry.name)) belEntries.push(entry);
+      else if (ProjectSource2.isCalfPath(entry.name)) calfEntries.push(entry);
     }
     const belPaths = belEntries.map((e) => e.name);
     const sigPaths = belPaths.concat(elfEntries.map((e) => e.name));
@@ -1331,12 +1340,14 @@
     const orderedSig = typeof ProjectSource2.orderSignaturePaths === "function" ? ProjectSource2.orderSignaturePaths(sigPaths, cfgByDir) : sigPaths.slice().sort();
     const projectEntries = orderedSig.map((p) => byPath.get(p)).filter(Boolean);
     for (const cfg of cfgEntries) projectEntries.push(cfg);
-    return { projectEntries, belCount: belPaths.length, sigCount: sigPaths.length };
+    calfEntries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    for (const calf of calfEntries) projectEntries.push(calf);
+    return { projectEntries, belCount: belPaths.length, sigCount: sigPaths.length, calfCount: calfEntries.length };
   }
   async function projectEntriesFromPickerFiles(all, opts) {
     const rawEntries = [];
     for (const file of all) {
-      if (!ProjectSource2.isProjectSourcePath(file.name)) continue;
+      if (!ProjectSource2.isProjectSourcePath(file.name) && !ProjectSource2.isCalfPath(file.name)) continue;
       rawEntries.push({ name: relPathFromPickerFile(file, opts), text: await file.text() });
     }
     return projectEntriesFromRawEntries(rawEntries);
@@ -1348,16 +1359,17 @@
     return ProjectSource2.inferActiveCfgByDir(tmpFiles, tmpText);
   }
   async function folderAsProject(all) {
-    const { projectEntries, belCount } = await projectEntriesFromPickerFiles(all, { stripRoot: true });
-    if (!belCount) return null;
+    const { projectEntries, belCount, calfCount } = await projectEntriesFromPickerFiles(all, { stripRoot: true });
+    if (!belCount && !calfCount) return null;
     const first = all[0];
     const name = first && first.webkitRelativePath ? first.webkitRelativePath.split("/")[0] : "Imported";
     const bel = projectEntries.filter((e) => ProjectSource2.isBelPath(e.name));
+    const calf = projectEntries.filter((e) => ProjectSource2.isCalfPath(e.name));
     return {
       name,
       entries: projectEntries,
       activeCfgByDir: activeCfgByDirFor(projectEntries),
-      firstBel: bel.length ? bel[0].name : null
+      firstBel: bel.length ? bel[0].name : calf.length ? calf[0].name : null
     };
   }
   function createImportedProject(plan) {
@@ -1405,7 +1417,7 @@
     var cfgTabLint = deps.cfgTabLint;
     const fileInputEl = document.createElement("input");
     fileInputEl.type = "file";
-    fileInputEl.accept = ".bel";
+    fileInputEl.accept = ".bel,.calf";
     fileInputEl.style.display = "none";
     fileInputEl.multiple = true;
     document.body.appendChild(fileInputEl);
@@ -1700,9 +1712,9 @@
       const all = Array.from(uploadFolderInputEl.files || []);
       uploadFolderInputEl.value = "";
       if (!getPersist()) return;
-      const { projectEntries, belCount } = await projectEntriesFromPickerFiles(all);
-      if (!belCount) {
-        showToast("No .bel files in that folder.", { kind: "warn" });
+      const { projectEntries, belCount, calfCount } = await projectEntriesFromPickerFiles(all);
+      if (!belCount && !calfCount) {
+        showToast("No .bel or .calf files in that folder.", { kind: "warn" });
         return;
       }
       const result = await resolveAndApplyUpload(projectEntries, {
@@ -1731,7 +1743,7 @@
       if (!getPersist()) return;
       const plan = await folderAsProject(all);
       if (!plan) {
-        showToast("No .bel files in that folder.", { kind: "warn" });
+        showToast("No .bel or .calf files in that folder.", { kind: "warn" });
         return;
       }
       switchProjectAndReload(() => {
@@ -1921,6 +1933,7 @@
     var liveFileLint = deps.liveFileLint;
     var rememberCfgLint = deps.rememberCfgLint;
     var cfgTabLint = deps.cfgTabLint;
+    var lintKeptByTab = deps.lintKeptByTab;
     var ensureActiveCfgForDir = deps.ensureActiveCfgForDir;
     var showToast = deps.showToast;
     var projectIsEmpty = deps.projectIsEmpty;
@@ -2010,7 +2023,7 @@
       const leavingFile = Persist.getFileById(leavingId);
       const snap = liveFileLint();
       const lintItems = getEditor() && typeof getEditor().getLintTooltipItems === "function" ? getEditor().getLintTooltipItems() : null;
-      if (snap && leavingFile && /\.cfg$/i.test(leavingFile.name)) {
+      if (snap && leavingFile && lintKeptByTab(leavingFile.name)) {
         rememberCfgLint(leavingId, { ...snap, items: lintItems });
       }
       WorkspaceState.flushWorkspace();
@@ -3296,6 +3309,8 @@
         {
           label: "Dependency graph\u2026",
           shortcut: chordFor("tools.graph"),
+          // Not for an editor that has none (a .calf file's: calf/editor-plan.md E5).
+          disabled: !!getEditor()?.lacks?.has?.("tools.graph"),
           onSelect: () => window.CurrentEditor?.openDependencyGraph()
         }
       ];
@@ -4185,6 +4200,9 @@ ${doc.documentElement.outerHTML}`;
     { id: "file.upload-folder", title: "Upload Folder", section: "File", scope: "global", palette: true },
     { id: "file.import-folder", title: "Import Folder as New Project", section: "File", scope: "global", palette: true },
     { id: "file.download", title: "Download Current File", section: "File", scope: "global", palette: true },
+    // A .calf file's Beluga, as its reading shows it, as a .bel file (calf/editor-plan.md E2): the
+    // Download in the reading's header, offered while a .calf file has elaborated.
+    { id: "calf.download-beluga", title: "Download Beluga", section: "File", scope: "global", palette: true, keybindable: true },
     // The whole project as a zip: how work outlives a browser that clears its storage.
     { id: "project.download", title: "Download Project", section: "File", scope: "global", palette: true },
     // Every version the cloud keeps, and Restore (js/ui/version-history.mjs): signed in only.
@@ -4789,6 +4807,9 @@ ${doc.documentElement.outerHTML}`;
     // The `⟲` widget in the status strip is the same panel; a surface you can only
     // reach by clicking is one the palette and the `:` line cannot offer.
     { id: "view.edit-history", title: "Toggle Edit History", section: "View", scope: "global", palette: true, keybindable: true, ex: ["undolist"] },
+    // The checks Calf adds, in a .calf file's Beluga reading: hidden first, shown on request
+    // (calf/contract.md D15). The button in the reading's header, offered while it has elaborated.
+    { id: "calf.toggle-checks", title: "Toggle Calf's Checks", section: "View", scope: "global", palette: true, keybindable: true },
     { id: "view.settings", title: "Open Settings\u2026", section: "View", scope: "global", palette: true, keybindable: true },
     { id: "fold.all", title: "Fold All", section: "View", scope: "editor", palette: true, keybindable: true },
     { id: "fold.unfold-all", title: "Unfold All", section: "View", scope: "editor", palette: true, keybindable: true },
@@ -5659,6 +5680,10 @@ ${doc.documentElement.outerHTML}`;
       };
       Commands2.runSet = runSet;
       const currentEditor = () => window.CurrentEditor;
+      const editorLacks = (id) => {
+        const e = currentEditor();
+        return !!(e && e.lacks && typeof e.lacks.has === "function" && e.lacks.has(id));
+      };
       const onEditor = (id, fn, ready) => Commands2.attach(id, {
         run: () => {
           const e = currentEditor();
@@ -5668,7 +5693,7 @@ ${doc.documentElement.outerHTML}`;
         },
         when: () => {
           const e = currentEditor();
-          if (!e) return false;
+          if (!e || editorLacks(id)) return false;
           return ready ? !!ready(e) : true;
         }
       });
@@ -5795,10 +5820,10 @@ ${doc.documentElement.outerHTML}`;
       on("edit.find", () => editorExec("openSearch"));
       on("edit.search-project", () => CommandPalette.open({ mode: "search" }));
       on("edit.toggle-comment", () => editorExec("toggleComment"));
-      on("edit.format", () => editorExec("format"));
+      on("edit.format", () => editorExec("format"), () => !editorLacks("edit.format"));
       onEditor("edit.rename", (e) => e.rename());
       onEditor("edit.select-all", (e) => e.selectAll());
-      on("nav.symbol", () => CommandPalette.open({ mode: "symbols" }));
+      on("nav.symbol", () => CommandPalette.open({ mode: "symbols" }), () => !editorLacks("nav.symbol"));
       onEditor("nav.definition", (e) => e.goToDefinition());
       onEditor("nav.references", (e) => e.findReferences());
       onEditor("nav.enclosing-decl", (e) => {
@@ -5909,15 +5934,31 @@ ${doc.documentElement.outerHTML}`;
       on("nav.anywhere", () => CommandPalette.open());
       on("tools.commands", () => CommandPalette.runCommandEntry());
       onEditor("edit.autocomplete", (e) => e.toggleAutocomplete() !== false);
-      on("tools.graph", () => window.CurrentEditor?.openDependencyGraph());
-      on("tools.inspector", () => window.dispatchEvent(new Event("beljar:open-inspector")));
-      const runDefault = () => {
+      on("tools.graph", () => window.CurrentEditor?.openDependencyGraph(), () => !editorLacks("tools.graph"));
+      on(
+        "tools.inspector",
+        () => window.dispatchEvent(new Event("beljar:open-inspector")),
+        () => !editorLacks("tools.inspector")
+      );
+      const activeFile = () => {
         const id = getPersist() ? getPersist().getCurrentFileId() : Persist.getActiveFileId();
-        const file = (Persist.listFiles() || []).filter((f) => f.id === id)[0] || null;
+        return (Persist.listFiles() || []).filter((f) => f.id === id)[0] || null;
+      };
+      const calfOpen = () => {
+        const file = activeFile();
+        return !!(file && ProjectSource.isCalfPath(file.name));
+      };
+      const checkCalfNow = () => {
+        const e = currentEditor();
+        return !!(e && typeof e.checkNow === "function" && e.checkNow());
+      };
+      const runDefault = () => {
+        const file = activeFile();
         if (file && /\.cfg$/i.test(file.name)) {
           BelugaRun.runModuleCfg(file.name);
           return true;
         }
+        if (file && ProjectSource.isCalfPath(file.name)) return checkCalfNow();
         if (!file || !moduleNameFor(file.id)) {
           BelugaRun.runFile();
           return true;
@@ -5927,20 +5968,35 @@ ${doc.documentElement.outerHTML}`;
       };
       on("run.default", runDefault);
       on("run.file", () => {
+        if (calfOpen()) return checkCalfNow();
         if (BelugaRun.runFile) BelugaRun.runFile();
       });
       on("run.here", () => {
         if (BelugaRun.runToHere) BelugaRun.runToHere();
-      });
+      }, () => !calfOpen());
       on("run.module", () => {
         if (BelugaRun.runModule) BelugaRun.runModule();
       }, () => !!moduleNameFor());
       on("run.project", () => {
         if (BelugaRun.runProject) BelugaRun.runProject();
-      }, () => signatureFileCount() > 1);
+      }, () => signatureFileCount() > 1 && !calfOpen());
       on("run.stop", () => BelugaRun.stop(), () => !!(BelugaRun.isStoppable && BelugaRun.isStoppable()));
       on("run.clear-output", () => {
         ReplOutput.clearOutput();
+      }, () => !calfOpen());
+      on("calf.download-beluga", () => {
+        const e = currentEditor();
+        return !!(e && typeof e.downloadBeluga === "function" && e.downloadBeluga());
+      }, () => {
+        const e = currentEditor();
+        return calfOpen() && !!(e && typeof e.hasBeluga === "function" && e.hasBeluga());
+      });
+      on("calf.toggle-checks", () => {
+        const e = currentEditor();
+        return !!(e && typeof e.toggleChecks === "function" && e.toggleChecks());
+      }, () => {
+        const e = currentEditor();
+        return calfOpen() && !!(e && typeof e.hasReading === "function" && e.hasReading());
       });
       on("app.home", () => Account.goHome());
       on("app.reload", () => {
@@ -6111,6 +6167,9 @@ ${doc.documentElement.outerHTML}`;
         filePath: file ? file.name : void 0,
         jumpAt: openOpts && openOpts.jumpAt,
         persist,
+        // A .calf file's output is its Beluga: the pane shows it in place of the REPL while the file
+        // is open (calf/editor-plan.md E2), and the REPL is back when the editor goes.
+        readingHost: document.querySelector(".output-panel"),
         onDocChange: function(text) {
           if (persist) {
             if (text == null && typeof persist.markEditorDirty === "function") {
@@ -6291,10 +6350,22 @@ ${doc.documentElement.outerHTML}`;
     function isCfgFileName(name) {
       return /\.cfg$/i.test(String(name || ""));
     }
-    function editorViewIsCfg(ed) {
-      if (!ed || typeof ed.getView !== "function") return false;
+    function isCalfFileName(name) {
+      return /.calf$/i.test(String(name || ""));
+    }
+    function fileEditorKind(name) {
+      if (isCfgFileName(name)) return "cfg";
+      if (isCalfFileName(name)) return "calf";
+      return "bel";
+    }
+    function editorViewKind(ed) {
+      if (!ed || typeof ed.getView !== "function") return null;
       const view = ed.getView();
-      return !!(view && view.dom && view.dom.classList.contains("jar-editor--cfg"));
+      const cls = view && view.dom && view.dom.classList;
+      if (!cls) return null;
+      if (cls.contains("jar-editor--cfg")) return "cfg";
+      if (cls.contains("jar-editor--calf")) return "calf";
+      return "bel";
     }
     function remountActiveEditor(openOpts) {
       if (!persist || !editor) return;
@@ -6320,7 +6391,7 @@ ${doc.documentElement.outerHTML}`;
       if (!id) return;
       const file = Persist.getFileById(id);
       if (!file) return;
-      if (isCfgFileName(file.name) !== editorViewIsCfg(editor)) remountActiveEditor();
+      if (fileEditorKind(file.name) !== editorViewKind(editor)) remountActiveEditor();
     }
     editor = activeFileId ? mountEditorFor(initialCheckpoint) : null;
     ensureEditorMatchesFileKind();
@@ -6565,6 +6636,9 @@ ${doc.documentElement.outerHTML}`;
     };
     const editorTabsEl = document.getElementById("editor-tabs");
     const cfgTabLint = /* @__PURE__ */ new Map();
+    function lintKeptByTab(name) {
+      return /\.cfg$/i.test(String(name || "")) || ProjectSource.isCalfPath(String(name || ""));
+    }
     function liveFileLint() {
       const ed = window.CurrentEditor;
       if (!ed || typeof ed.getIdeStatus !== "function") return null;
@@ -6585,7 +6659,7 @@ ${doc.documentElement.outerHTML}`;
     function fileLintCounts(fileId, activeId) {
       const file = Persist.getFileById(fileId);
       const name = file?.name || "";
-      if (/\.cfg$/i.test(name)) {
+      if (lintKeptByTab(name)) {
         return fileId === activeId ? liveFileLint() : cfgTabLint.get(fileId);
       }
       if (ProjectSource.isSignaturePath(name)) {
@@ -6615,8 +6689,7 @@ ${doc.documentElement.outerHTML}`;
       return parts.join(" \xB7 ");
     }
     function explorerFileDiagItems(fileId, fileName) {
-      const low = String(fileName || "").toLowerCase();
-      if (low.endsWith(".cfg")) {
+      if (lintKeptByTab(fileName)) {
         const activeId = Persist.getActiveFileId();
         const ed = window.CurrentEditor;
         if (fileId === activeId && ed && typeof ed.getLintTooltipItems === "function") {
@@ -6953,6 +7026,7 @@ ${doc.documentElement.outerHTML}`;
         liveFileLint,
         rememberCfgLint,
         cfgTabLint,
+        lintKeptByTab,
         ensureActiveCfgForDir,
         ensureEditorMatchesFileKind,
         showToast,
@@ -7303,7 +7377,7 @@ ${doc.documentElement.outerHTML}`;
       if (!id || !ev.detail) return;
       const file = Persist.getFileById(id);
       if (!file) return;
-      if (/\.cfg$/i.test(file.name)) {
+      if (lintKeptByTab(file.name)) {
         rememberCfgLint(id, ev.detail);
         scheduleTabLintStyles();
         return;

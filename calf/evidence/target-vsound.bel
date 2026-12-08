@@ -1,0 +1,42 @@
+--coverage
+
+LF exp : type =
+| z : exp
+| suc : exp -> exp
+| lambda : (exp -> exp) -> exp
+| app : exp -> exp -> exp
+| let! : exp -> (exp -> exp) -> exp;
+
+LF value : exp -> type =
+| val-z : value z
+| val-s : value E1 -> value (suc E1)
+| val-lam : value (lambda (\x. E1 x));
+
+LF eval : exp -> exp -> type =
+| ev-z : eval z z
+| ev-s : eval E1 E2 -> eval (suc E1) (suc E2)
+| ev-lam : eval (lambda (\x. E1 x)) (lambda (\x. E1 x))
+| ev-app : eval E1 (lambda (\x. E x)) -> eval E2 E2' -> eval (E E2') E1' -> eval (app E1 E2) E1'
+| ev-let : eval (E2 E1) V -> eval E1 V1 -> eval (let! E1 (\x. E2 x)) V;
+
+rec value! : {Exp : [ |- exp]} [ |- value Exp] -> [ |- value Exp] =
+mlam Exp => fn d => d;
+
+rec eval! : {Exp1 : [ |- exp]} {Exp2 : [ |- exp]} [ |- eval Exp1 Exp2] -> [ |- eval Exp1 Exp2] =
+mlam Exp1 => mlam Exp2 => fn d => d;
+
+rec val-sound : {E : [ |- exp]} {E' : [ |- exp]} {D : [ |- eval E E']} [ |- value E'] =
+/ total d (val-sound e e' d) /
+mlam E => mlam E' => mlam D =>
+value! [ |- E'] (case [ |- D] of
+| ([ |- ev-z] : [ |- eval z z]) =>
+  value! [ |- z] [ |- val-z]
+| {E1 : [ |- exp]} {E2 : [ |- exp]} {I : [ |- eval E1 E2]} ([ |- ev-s I] : [ |- eval (suc E1) (suc E2)]) =>
+  let [ |- H] = value! [ |- E2] (val-sound [ |- _] [ |- _] [ |- I]) in
+  value! [ |- suc E2] [ |- val-s H]
+| {E1 : [x:exp |- exp]} ([ |- ev-lam] : [ |- eval (lambda \x. E1[x]) (lambda \x. E1[x])]) =>
+  value! [ |- lambda \x. E1[x]] [ |- val-lam]
+| {E1 : [ |- exp]} {E3 : [x:exp |- exp]} {E2 : [ |- exp]} {E2' : [ |- exp]} {E1' : [ |- exp]} {D1 : [ |- eval E1 (lambda \x. E3[x])]} {D2 : [ |- eval E2 E2']} {D3 : [ |- eval E3[E2'] E1']} ([ |- ev-app D1 D2 D3] : [ |- eval (app E1 E2) E1']) =>
+  value! [ |- E1'] (val-sound [ |- _] [ |- _] [ |- D3])
+| {E2 : [x:exp |- exp]} {E1 : [ |- exp]} {E1' : [ |- exp]} {V1 : [ |- exp]} {I : [ |- eval E2[E1] E1']} {H : [ |- eval E1 V1]} ([ |- ev-let I H] : [ |- eval (let! E1 \x. E2[x]) E1']) =>
+  value! [ |- E1'] (val-sound [ |- _] [ |- _] [ |- I]));

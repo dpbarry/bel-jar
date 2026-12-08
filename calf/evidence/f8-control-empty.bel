@@ -1,0 +1,17 @@
+--coverage
+
+LF exp : type =
+| lam : (exp -> exp) -> exp
+| app : exp -> exp -> exp;
+
+% ev-app substitutes into a metavariable in a premise: eval (E V2) V, e[v2] eval v on paper
+LF eval : exp -> exp -> type =
+| ev-lam : eval (lam (\x. E x)) (lam (\x. E x))
+| ev-app : eval E1 (lam (\x. E x)) -> eval E2 V2 -> eval (E V2) V -> eval (app E1 E2) V;
+
+% only abstractions are islam: islam (app _ _) has no inhabitant
+LF islam : exp -> type =
+| is-lam : islam (lam (\x. E x));
+
+% the control: islam (app …) has no inhabitant
+rec witness : [ |- islam (app (lam \x. x) (lam \x. x))] = [ |- is-lam];

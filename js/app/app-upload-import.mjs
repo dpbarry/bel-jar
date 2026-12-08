@@ -28,7 +28,7 @@ import {
     // Hidden file input for "Upload file".
     const fileInputEl = document.createElement('input');
     fileInputEl.type = 'file';
-    fileInputEl.accept = '.bel';
+    fileInputEl.accept = '.bel,.calf';
     fileInputEl.style.display = 'none';
     fileInputEl.multiple = true;
     document.body.appendChild(fileInputEl);
@@ -367,9 +367,9 @@ import {
       const all = Array.from(uploadFolderInputEl.files || []);
       uploadFolderInputEl.value = '';
       if (!getPersist()) return;
-      const { projectEntries, belCount } = await projectEntriesFromPickerFiles(all);
-      if (!belCount) {
-        showToast('No .bel files in that folder.', { kind: 'warn' });
+      const { projectEntries, belCount, calfCount } = await projectEntriesFromPickerFiles(all);
+      if (!belCount && !calfCount) {
+        showToast('No .bel or .calf files in that folder.', { kind: 'warn' });
         return;
       }
       const result = await resolveAndApplyUpload(projectEntries, {
@@ -404,7 +404,7 @@ import {
       if (!getPersist()) return;
       const plan = await folderAsProject(all);
       if (!plan) {
-        showToast('No .bel files in that folder.', { kind: 'warn' });
+        showToast('No .bel or .calf files in that folder.', { kind: 'warn' });
         return;
       }
       // Imports into a fresh PROJECT silo — the current project is untouched, and

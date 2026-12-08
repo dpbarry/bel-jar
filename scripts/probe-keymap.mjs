@@ -3680,6 +3680,116 @@ const mChord = async (mods, code) => {
     'Emacs: `C-x z` (repeat-last-command) answers', JSON.stringify(par.msg));
   await shutLine();
 
+  // ── the same reach in a .calf file (calf/editor-plan.md E5) ─────────────────
+  //
+  // The Calf editor is a second mount. Its keys come from the same style packages, remappable
+  // table and macro recorder as the Beluga editor's; built any other way, a style that works in
+  // a proof is dead in Calf, as the .cfg editor's keys are. In each style: go to a line, the
+  // style's own way to take a line out and its undo, and a macro recorded and replayed.
+  console.log('\n[parity] the same reach in a .calf file');
+  const CALF = ['syntax', '  n ::= z | s n', '', 'alpha', 'bravo', 'charlie', ''].join('\n');
+  await page.evaluate((text) => {
+    const id = Persist.createFile('keymap-probe/parity.calf');
+    Persist.setFileText(id, text);
+    Persist.openFile(id);
+    window.belJarSwitchToFileForHistory(id);
+  }, CALF);
+  await new Promise((r) => setTimeout(r, 1500));
+  const calfState = () => page.evaluate(() => {
+    const v = CurrentEditor.getView();
+    return {
+      calf: v.dom.classList.contains('jar-editor--calf'),
+      doc: v.state.doc.toString(),
+      line: v.state.doc.lineAt(v.state.selection.main.head).number,
+      rec: /REC/.test(document.querySelector('.jar-strip')?.textContent || ''),
+    };
+  });
+  const caretTo = (n) => page.evaluate((k) => {
+    const v = CurrentEditor.getView();
+    v.dispatch({ selection: { anchor: v.state.doc.line(k).from } });
+    v.focus();
+  }, n);
+  check((await calfState()).calf, '.calf: the file is in the Calf editor');
+  const KEYS = {
+    default: {
+      goto: () => chord(['Control'], 'KeyG'),
+      cut: async () => { await type('x'); },
+      cutShows: (d) => d.split('\n')[4] === 'xbravo',
+      undo: () => chord(['Control'], 'KeyZ'),
+      // Standard ships no macro chord (catalogue); bound here as a user would, as the [macro]
+      // phase does, which also has the Calf editor rebuild its keys when the bindings change.
+      record: () => chord(['Control', 'Alt', 'Shift'], 'F9'),
+      body: () => type('Q'),
+      stop: () => chord(['Control', 'Alt', 'Shift'], 'F9'),
+      replay: () => chord(['Control', 'Alt', 'Shift'], 'F10'),
+    },
+    vim: {
+      goto: () => chord(['Control'], 'KeyG'),
+      cut: async () => { await esc(); await type('dd'); },
+      cutShows: (d) => !d.split('\n').includes('bravo'),
+      undo: () => type('u'),
+      record: async () => { await esc(); await type('qa'); },
+      body: async () => { await type('iQ'); await esc(); },
+      stop: () => type('q'),
+      replay: () => type('@a'),
+    },
+    emacs: {
+      goto: async () => { await chord(['Alt'], 'KeyG'); await page.keyboard.press('KeyG'); },
+      cut: () => chord(['Control'], 'KeyK'),
+      cutShows: (d) => d.split('\n')[4] === '',
+      undo: () => chord(['Control'], 'Slash'),
+      record: async () => { await chord(['Control'], 'KeyX'); await chord(['Shift'], 'Digit9'); },
+      body: () => type('Q'),
+      stop: async () => { await chord(['Control'], 'KeyX'); await chord(['Shift'], 'Digit0'); },
+      replay: async () => { await chord(['Control'], 'KeyX'); await page.keyboard.press('KeyE'); },
+    },
+  };
+  await page.evaluate(() => {
+    Keybindings.setBinding('macro.record', 'Mod+Alt+Shift+F9');
+    Keybindings.setBinding('macro.replay', 'Mod+Alt+Shift+F10');
+  });
+  for (const style of ['default', 'vim', 'emacs']) {
+    const k = KEYS[style];
+    await setStyle(style);
+    await page.evaluate((text) => CurrentEditor.setValue(text), CALF);
+    await new Promise((r) => setTimeout(r, 200));
+    await k.goto();
+    await new Promise((r) => setTimeout(r, 320));
+    par = await lineState();
+    check(par.open && /go to line/i.test(par.prompt), `${style}, .calf: go to line opens`, JSON.stringify(par));
+    await type('5');
+    await page.keyboard.press('Enter');
+    await new Promise((r) => setTimeout(r, 320));
+    check((await calfState()).line === 5, `${style}, .calf: and it jumps there`);
+    await shutLine();
+
+    await caretTo(5);
+    await k.cut();
+    await new Promise((r) => setTimeout(r, 250));
+    let cs = await calfState();
+    check(k.cutShows(cs.doc), `${style}, .calf: the style's own edit on line 5`, JSON.stringify(cs.doc.split('\n').slice(3, 6)));
+    await k.undo();
+    await new Promise((r) => setTimeout(r, 350));
+    cs = await calfState();
+    check(cs.doc === CALF, `${style}, .calf: and its undo takes it back`, JSON.stringify(cs.doc.split('\n').slice(3, 6)));
+
+    await caretTo(4);
+    await k.record();
+    await new Promise((r) => setTimeout(r, 250));
+    check((await calfState()).rec, `${style}, .calf: a macro records`);
+    await k.body();
+    await k.stop();
+    await new Promise((r) => setTimeout(r, 250));
+    cs = await calfState();
+    check(!cs.rec && cs.doc.split('\n')[3] === 'Qalpha', `${style}, .calf: and stops`, JSON.stringify(cs.doc.split('\n')[3]));
+    await caretTo(4);
+    await k.replay();
+    await new Promise((r) => setTimeout(r, 400));
+    cs = await calfState();
+    check((cs.doc.split('\n')[3].match(/Q/g) || []).length === 2, `${style}, .calf: and replays`, JSON.stringify(cs.doc.split('\n')[3]));
+  }
+  await page.evaluate(() => { Keybindings.resetBinding('macro.record'); Keybindings.resetBinding('macro.replay'); });
+
   await page.evaluate(() => { Settings.set('keymapStyle', 'default'); BelEditor.applyEditorPrefs?.(); });
   // (the harness checks page errors once, at finish)
 

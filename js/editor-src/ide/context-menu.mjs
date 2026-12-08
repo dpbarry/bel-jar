@@ -128,7 +128,7 @@ function cmdTitle(id, fallback) {
 }
 
 /** A row fronting a registry command — label AND chord both derived from it. */
-function cmdRow(id, fallbackLabel, fallbackSpec, extra) {
+export function cmdRow(id, fallbackLabel, fallbackSpec, extra) {
   return {
     commandId: id,
     label: cmdTitle(id, fallbackLabel),
@@ -335,6 +335,41 @@ function buildMenuItems(view, pos) {
 }
 
 export function contextMenu() {
+  return editorMenu((view, pos) => {
+    // Select the token under the click (IDE-style) unless the click landed
+    // inside an existing selection.
+    const sel = view.state.selection.main;
+    const insideSel = !sel.empty && pos >= sel.from && pos <= sel.to;
+    let menuPos = insideSel ? sel.head : pos;
+    if (!insideSel) {
+      const range = termRangeAt(view, pos);
+      if (range) {
+        view.dispatch({ selection: { anchor: range.from, head: range.to } });
+        menuPos = range.from;
+      } else {
+        view.dispatch({ selection: { anchor: pos, head: pos } });
+      }
+    }
+    return buildMenuItems(view, menuPos);
+  });
+}
+
+/**
+ * A .calf file's menu (calf/editor-plan.md E5): the editing every file has, as the Beluga
+ * editor's menu has it, and nothing that reads Beluga. The click puts the caret where it lands
+ * (inside a selection, the selection stays), so what the menu acts on is what the caret is on.
+ * `more(view, pos)` adds the file's own rows after a separator.
+ */
+export function calfContextMenu(more = () => []) {
+  return editorMenu((view, pos) => {
+    const sel = view.state.selection.main;
+    if (sel.empty || pos < sel.from || pos > sel.to) view.dispatch({ selection: { anchor: pos } });
+    const extra = more(view, pos) || [];
+    return keepOfferable([...buildEditMenuItems(view), ...(extra.length ? [{ type: 'separator' }, ...extra] : [])]);
+  });
+}
+
+function editorMenu(itemsAt) {
   return EditorView.domEventHandlers({
     contextmenu(event, view) {
       const g = typeof window !== 'undefined' ? window : self;
@@ -345,22 +380,7 @@ export function contextMenu() {
       const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
       if (pos == null) return false;
 
-      // Select the token under the click (IDE-style) unless the click landed
-      // inside an existing selection.
-      const sel = view.state.selection.main;
-      const insideSel = !sel.empty && pos >= sel.from && pos <= sel.to;
-      let menuPos = insideSel ? sel.head : pos;
-      if (!insideSel) {
-        const range = termRangeAt(view, pos);
-        if (range) {
-          view.dispatch({ selection: { anchor: range.from, head: range.to } });
-          menuPos = range.from;
-        } else {
-          view.dispatch({ selection: { anchor: pos, head: pos } });
-        }
-      }
-
-      const items = buildMenuItems(view, menuPos);
+      const items = itemsAt(view, pos);
       if (!items.length) return false;
 
       event.preventDefault();

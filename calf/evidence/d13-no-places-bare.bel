@@ -1,0 +1,18 @@
+--coverage
+
+LF exp : type =
+| z : exp
+| lambda : (exp -> exp) -> exp;
+
+LF value : exp -> type =
+| val-z : value z
+| val-lam : value (lambda (\x. E x));
+
+LF eval : exp -> exp -> type =
+| ev-z : eval z z
+| ev-lam : eval (lambda (\x. E x)) (lambda (\x. E x));
+
+% A metavariable with no places, under a binder, written bare: Beluga reads E as mentioning x
+% (the identity on x:exp), and E has no x to mention
+rec const : {E : [ |- exp]} [ |- value (lambda \x. E)] =
+mlam E => [ |- val-lam];

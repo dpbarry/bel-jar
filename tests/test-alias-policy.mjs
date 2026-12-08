@@ -49,7 +49,8 @@ const prevProjectSource = globalThis.ProjectSource;
 
   // ── 2. Storage expansion rewrites every source file kind, .elf included; never .cfg ─────
   const files = createWorkFiles({ work: null, settings });
-  const cases = { 'a.bel': true, 'grp/b.ELF': true, 'lemma': true, 'suite.cfg': false, 'notes.md': false };
+  // .calf: not until Unicode and ASCII spellings are one token (calf/editor-plan.md E4)
+  const cases = { 'a.bel': true, 'grp/b.ELF': true, 'lemma': true, 'suite.cfg': false, 'notes.md': false, 'p/vsound.calf': false };
   globalThis.ProjectSource = undefined;
   for (const [name, want] of Object.entries(cases)) {
     expect(files.isAliasExpandablePath(name) === want, `fallback: ${name} expandable=${want}`);

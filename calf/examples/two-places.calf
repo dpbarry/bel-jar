@@ -1,0 +1,38 @@
+% The printing rules for binders (calf/contract.md D13) in one small file: a category with two
+% variables bound in it, a citation of a theorem whose arguments have places, a metavariable
+% with no places under a binder, and a substitution written by the author.
+
+syntax
+  exp ::= z | lambda x. exp[x] | double x y. exp[x] exp[x, y]
+  variables x y : exp
+
+notation value : exp value
+  ---- val-z
+  z value
+  ---- val-double
+  (double x y. E1[x] E2[x, y]) value
+
+notation eq : exp == exp
+  ---- refl
+  E == E
+
+theorem dbl : if D : (double a b. E1[a] E2[a, b]) value then (double c d. E1[c] E2[c, d]) value.
+proof
+  (double a b. E1[a] E2[a, b]) value by rule val-double.
+qed
+
+theorem dbl2 : if D : (double a b. E1[a] E2[a, b]) value then (double c d. E1[c] E2[c, d]) value.
+proof
+  (double a b. E1[a] E2[a, b]) value by theorem dbl on D.
+qed
+
+theorem const : if E : exp then (lambda x. E) == (lambda y. E).
+proof
+  (lambda x. E) == (lambda x. E) by rule refl.
+qed
+
+theorem sub : if D : (double x y. E1[x] E[x, y]) value then E[z, z] == E[z, z].
+proof
+  f : E[z, z] == E[z, z] by rule refl.
+  E[z, z] == E[z, z] by rule refl.
+qed

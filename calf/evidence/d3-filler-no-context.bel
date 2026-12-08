@@ -1,0 +1,25 @@
+--coverage
+
+LF exp : type =
+| z : exp
+| lambda : (exp -> exp) -> exp;
+
+LF value : exp -> type =
+| val-z : value z
+| val-lam : value (lambda (\x. E x));
+
+LF eval : exp -> exp -> type =
+| ev-z : eval z z
+| ev-lam : eval (lambda (\x. E x)) (lambda (\x. E x));
+
+% A metavariable under a binder, in a theorem: its type is contextual, [x:exp |- exp], and
+% it is written E[x] there (E alone, the identity substitution, is accepted too).
+rec lam-val : {E : [x:exp |- exp]} {V : [ |- exp]} {D : [ |- eval (lambda \x. E[x]) V]} [ |- value V] =
+mlam E => mlam V => mlam D =>
+case [ |- D] of
+| {E1 : [x:exp |- exp]} ([ |- ev-lam] : [ |- eval (lambda \x. E1[x]) (lambda \x. E1[x])]) =>
+  [ |- val-lam];
+
+% citing it with the filler written as for a closed argument, [ |- _]: refused
+rec cites : {E : [x:exp |- exp]} {D : [ |- eval (lambda \x. E[x]) (lambda \x. E[x])]} [ |- value (lambda \x. E[x])] =
+mlam E => mlam D => lam-val [ |- _] [ |- _] [ |- D];

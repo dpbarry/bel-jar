@@ -39,8 +39,8 @@ npm run probe:cases       # deep: case completion, ghosts arriving unasked, acce
 npm run probe:builds      # Settings > Beluga > Build version: each build chosen in the row, the editor checking on it (in `probe`)
 npm run probe:library     # the Library: home's view, a record, a copy, the editor's panel and window, the palette (in `probe`; docs/LIBRARY.md)
 npm run library:census    # every bundled record checked as the verifier checks, to library/verdicts.json; then npm run library:refresh
-npm run probe:kit         # the kit page (dev/kit.html): every component, one screenshot per theme (not in `probe`)
 npm run probe:migration   # the next stored format, rehearsed: old tab, new tab, no flash (in `probe`)
+npm run probe:calf        # a .calf file in the editor: checked as written, its Beluga in the output pane (the checks Calf adds hidden, a button to show them, glyphs, linked both ways, Download), what it cannot run not offered (in `probe`; calf/editor-plan.md)
 npm run probe:notices     # the bell: a run finished elsewhere, a suite changing colour (in `probe`; docs/UI.md §3)
 npm run backup:export     # the live database and the texts of files, read only, to ~/beljar-backups (weekly); backup:restore, backup:rehearse
 npm run backup:rehearse-recovery  # the whole recovery on a local Worker: database + texts back, each account signs in, every version whole (before term)

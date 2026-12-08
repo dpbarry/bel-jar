@@ -17,6 +17,12 @@ export function isElfPath(name) {
   return String(name || '').toLowerCase().endsWith('.elf');
 }
 
+// Calf (calf/contract.md): its own file type, not Beluga. A .calf file is elaborated and checked
+// on its own (calf/editor-plan.md E3): never a signature file, never in a .cfg.
+export function isCalfPath(name) {
+  return String(name || '').toLowerCase().endsWith('.calf');
+}
+
 export function isBelPath(name) {
   const low = String(name || '').toLowerCase();
   if (isCfgPath(name) || isElfPath(name)) return false;

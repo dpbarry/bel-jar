@@ -74,14 +74,13 @@ ground and running off the page through their corners.
     and its radius, and prints the field; `index.html` carries exactly that (the test holds it,
     and the two weights, and that the turn stays inside its box).
   - The walls are two CSS drop-shadows over each box, in CSS pixels, so they stay a hair wide at
-    every size and where strokes cross they are one cut. Masks or gradients would need ids, and the
-    kit page strips them.
+    every size and where strokes cross they are one cut. Masks or gradients would need ids.
   - They are the page's corners, not the list's: pinned to what can be seen while a long list
     scrolls. One size for both, from the margin beside the column (never within 2.5rem of it) and
     the height. Under 11rem they are not letters, so they are not drawn: narrower than 62rem or
     shorter than 20rem, and in forced colours.
 - ⛔ **One column, two edges.** The tiles and every row's words start at one left edge;
-  every date ends at the tiles' right edge (`scripts/probe-kit.mjs`, `probe-home`). A row's wash
+  every date ends at the tiles' right edge (`probe-home`). A row's wash
   reaches half a gutter past them, so the words never touch it.
 - ⛔ **A row says its name and when, and nothing else.** No initials, no counts, no open file:
   what a person scans for is the name, and the date says which is which. Its menu (Open, Rename,
@@ -119,6 +118,26 @@ Each fact has one home. Where two surfaces could show it, one does and the other
   nothing in the header repeats it.
 - Sync's steady state is the cloud beside the project name. The strip speaks only when something
   needs you: offline, files that differ from the cloud, a failure.
+- The output pane shows what the open file outputs: the REPL for a Beluga file, and for a `.calf`
+  file the Beluga it elaborates to (`js/editor-src/calf/beluga-reading.mjs`, `calf/editor-plan.md`
+  E2 and §5), under the pane's own header, named Output as the REPL's is, with Download where
+  the REPL's Clear is. Its body is lifted a step off the editor (`--calf-reading-bg`, a faint lit
+  edge): it is a view, not a text. The REPL is hidden, not cleared, and is back with its
+  transcript on a Beluga file. The reading is the Beluga a person would write, the checks Calf
+  adds erased; the shield button before Download shows them (pressed, it takes the colour of a
+  toggle that is on), for the session, and Download saves what is on screen
+  (`calf/editor-plan.md` §6). Beluga checks the form with the checks, whichever is shown. The
+  reading is spelled as the editor spells Beluga (⊢ → ⇒, from the alias table) and a long line
+  wraps under its own indent. Whether Beluga accepts it is the checker's dot in the
+  strip and the mark on the Calf line; where Beluga refused, the reading underlines the term
+  Beluga named, with Beluga's own words on hover, so the Calf message can be traced to what it
+  restates. The header speaks only when the reading is stale ("Stale: line 7 does not elaborate",
+  the line number a way there), and then the pane keeps the last reading that worked rather than
+  going blank. Before anything has elaborated, it says what will be there.
+- The reading and the Calf text answer each other by construct: the caret tints what its rule,
+  case or theorem made; the pointer on a Beluga line tints the Calf lines it came from. Both are
+  the soft tint, nothing dimmed. A click on a Beluga line is a jump like any other: the flash,
+  and Jump Back returns.
 - An icon beside text is centred on the text's capitals, not on its line box (the capitals sit
   above the middle of the line) and not with its base on the baseline (a shape taller than the
   capitals then stands high). `probe-account` measures the cloud against the name.
@@ -177,11 +196,10 @@ The vocabulary:
   and Version history draw the same rows. A run of lines left out is a row too, `⋯ 27 lines`
   on a faint band: on 4 November Dean found "27 unchanged lines" floating as loose text among
   rows. Rows run the longest line's width, so a wash follows the line when the diff scrolls
-  sideways, and a diff is never squeezed into a scroll box of its own (`probe:kit`).
+  sideways, and a diff is never squeezed into a scroll box of its own.
 - A list grouped under headings (Version history's days) gives the heading the strongest text in
   the list, the rows under it lighter, and room above it. In the menu's quiet section voice, beside
-  muted lines in the rows, the days were invisible (Dean, 4 November). `probe:kit` measures the
-  weight, the contrast against the ground, and the space.
+  muted lines in the rows, the days were invisible (Dean, 4 November).
 - The tokens in `css/tokens.css`: `--menu-*`, `--muted-*`, `--accent-*`, `--radius-*`, `--ease-out`.
 
 A new component takes its values from those tokens and works in both themes from its first
@@ -230,21 +248,15 @@ display scales people use. The cloud beside the project name was "centred on the
 every box measured, and drawn half a pixel high at every scale from 1x to 3x, its base on the
 baseline: that is what people saw. `scripts/probes/probe-cloud.mjs` reads the screenshot.
 
-**The kit page** (`dev/kit.html`, never uploaded) is every component on one page: both headers,
-buttons, the cloud in each state, a menu, dialogs, the Share window in each of its states, home's column with projects and without, toasts,
-Version history on a stand-in cloud. ⛔ Each
-specimen is drawn by the app's own modules and stylesheets; the kit's stylesheet may frame and
-place a specimen, never restyle one (`tests/test-kit.mjs`). `npm run probe:kit` writes
-`scripts/.shots/kit-dark.png` and `kit-light.png`. A new component goes on it as it is built; the
-ones that need an open project to draw themselves (the strip, explorer rows, panels, floating
-windows, the palette, Settings) are not on it yet, and `node scripts/probes/shot-audit.mjs` shoots them
-in the editor (§7).
+**The kit page** (`dev/kit.html`, every component on one page) was removed on 2 December 2026
+(Dean), with its test and `npm run probe:kit`. `node scripts/probes/shot-audit.mjs` shoots the
+editor's own surfaces in both themes (§7).
 
 ## 7. The audit (plan v6 phase 02, u1 and u2)
 
 Each component class against this contract, on 5 October 2026, from the kit page and from the
-editor's own surfaces (`node scripts/probes/shot-audit.mjs` shoots both, in both themes, into
-`scripts/.shots/audit/`). Dean read it on 6 October and kept every row but three; u2 fixed what
+editor's own surfaces (`node scripts/probes/shot-audit.mjs` shot both, in both themes, into
+`scripts/.shots/audit/`; since the kit's removal it shoots the editor's). Dean read it on 6 October and kept every row but three; u2 fixed what
 he kept the same day. "Rule" says which section a row breaks.
 
 | Component | What the shots showed | Rule | Outcome |

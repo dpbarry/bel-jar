@@ -21,6 +21,7 @@
     var liveFileLint = deps.liveFileLint;
     var rememberCfgLint = deps.rememberCfgLint;
     var cfgTabLint = deps.cfgTabLint;
+    var lintKeptByTab = deps.lintKeptByTab;
     var ensureActiveCfgForDir = deps.ensureActiveCfgForDir;
     var showToast = deps.showToast;
     var projectIsEmpty = deps.projectIsEmpty;
@@ -125,7 +126,7 @@
       const lintItems = getEditor() && typeof getEditor().getLintTooltipItems === 'function'
         ? getEditor().getLintTooltipItems()
         : null;
-      if (snap && leavingFile && /\.cfg$/i.test(leavingFile.name)) {
+      if (snap && leavingFile && lintKeptByTab(leavingFile.name)) {
         rememberCfgLint(leavingId, { ...snap, items: lintItems });
       }
       WorkspaceState.flushWorkspace();

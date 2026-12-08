@@ -1,0 +1,85 @@
+%{ Tutorial example by Marie-Andree B.Langlois }%
+% Beluga-W/sasybel/examples/vsound.sbel in Calf (calf/contract.md D14), with the six repairs that
+% calf/contract.md section 5 lists
+
+syntax
+  exp ::= z | suc exp | lambda x. exp[x] | app exp exp | let exp = x in exp[x]
+  variables x : exp
+
+notation value : exp value
+
+  ---------- val-z
+  z value
+
+  E1 value
+  --------------- val-s
+  (suc E1) value
+
+  ------------------------- val-lam
+  (lambda x. E1[x]) value
+
+notation eval : exp eval exp
+
+  ---------- ev-z
+  z eval z
+
+  E1 eval E2
+  ------------------------- ev-s
+  (suc E1) eval (suc E2)
+
+  --------------------------------------------- ev-lam
+  (lambda x. E1[x]) eval (lambda x. E1[x])
+
+  E1 eval (lambda x. E[x])
+  E2 eval E2'
+  E[E2'] eval E1'
+  -------------------------- ev-app
+  (app E1 E2) eval E1'
+
+  E2[E1] eval V
+  E1 eval V1
+  ------------------------------- ev-let
+  (let E1 = x in E2[x]) eval V
+
+theorem val-sound : if D : E eval E' then E' value.
+
+proof by induction on D.
+
+  case rule
+    ---------- ev-z
+    z eval z
+
+    z value by rule val-z.
+
+  case rule
+    I : E1 eval E2
+    ------------------------- ev-s
+    (suc E1) eval (suc E2)
+
+    H : E2 value by induction hypothesis on I.
+    (suc E2) value by rule val-s on H.
+
+  case rule
+    --------------------------------------------- ev-lam
+    (lambda x. E1[x]) eval (lambda x. E1[x])
+
+    (lambda x. E1[x]) value by rule val-lam.
+
+  case rule
+    D1 : E1 eval (lambda x. E3[x])
+    D2 : E2 eval E2'
+    D3 : E3[E2'] eval E1'
+    -------------------------------- ev-app
+    (app E1 E2) eval E1'
+
+    E1' value by induction hypothesis on D3.
+
+  case rule
+    I : E2[E1] eval E1'
+    H : E1 eval V1
+    -------------------------------- ev-let
+    (let E1 = x in E2[x]) eval E1'
+
+    E1' value by induction hypothesis on I.
+
+qed

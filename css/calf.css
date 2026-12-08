@@ -1,0 +1,197 @@
+/* A .calf file in the editor (calf/editor-plan.md E2). The Calf text has the editor to itself;
+   the Beluga it elaborates to is read in the output pane, which shows it in place of the REPL
+   while the file is open. The REPL is hidden, not taken down: its transcript is there again
+   when a Beluga file is. */
+
+.output-panel:has(> .jar-calf-reading) > .output-panel-header,
+.output-panel:has(> .jar-calf-reading) > .repl-log {
+  display: none;
+}
+
+.jar-calf-reading {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The header is the pane's own (.panel-header, .panel-label), its one action where the REPL's
+   Clear is; the note beside the label says when the reading is stale. */
+.panel-header.jar-calf-reading__head {
+  gap: var(--pad-inline);
+  min-width: 0;
+  --panel-header-pad-end: var(--panel-header-pad-control);
+}
+
+.jar-calf-reading__head .panel-label {
+  flex-shrink: 0;
+}
+
+.jar-calf-reading__note {
+  flex: 1;
+  font-size: 0.6875rem;
+  color: var(--ui-fg-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.jar-calf-reading.is-stale .jar-calf-reading__note {
+  color: var(--ide-status-warning, var(--ui-fg-faint));
+}
+
+/* "line 7" in the note goes to line 7: a word of the sentence, underlined when pointed at. */
+.jar-calf-reading__go {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-underline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .jar-calf-reading__go:hover {
+    text-decoration: underline;
+  }
+}
+
+.jar-calf-reading__go:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-sm);
+}
+
+.jar-calf-reading__head .panel-header-actions {
+  flex-shrink: 0;
+}
+
+/* The checks Calf adds, shown (D15): the toggle pressed, its icon in the accent's ink as the other
+   icon toggles are (base.css). Its strokes are open, so it takes no fill. */
+.jar-calf-reading__checks.is-on {
+  color: var(--toggle-on-fg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .jar-calf-reading__checks.is-on:not(:disabled):hover {
+    color: var(--toggle-on-fg);
+  }
+}
+
+/* A view, not a text: the body lifted a step off the editor, its edge lit faintly; the header
+   stays the pane's own chrome. */
+.jar-calf-reading__body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--calf-reading-bg);
+  box-shadow: inset 1px 0 0 var(--calf-reading-edge);
+}
+
+/* Nothing has elaborated: the pane says what will be here, as the editor does with no file. */
+.jar-calf-reading__empty {
+  display: none;
+  margin: auto;
+  max-width: 20rem;
+  padding: var(--pad-block) var(--pad-editor-x);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--base-high);
+  user-select: none;
+}
+
+.jar-calf-reading.is-empty .jar-calf-reading__empty {
+  display: block;
+}
+
+.jar-calf-reading__code {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.jar-calf-reading.is-empty .jar-calf-reading__code {
+  display: none;
+}
+
+/* The view's own surfaces are clear, so the body's lift shows through. */
+.jar-calf-reading__body .cm-editor,
+.jar-calf-reading__body .cm-scroller,
+.jar-calf-reading__body .cm-gutters {
+  background-color: transparent;
+}
+
+/* The code is set as the editor's is (#editor * in editor.css): its font, no font ligatures (the
+   glyphs are characters: reading-model.mjs spells them). */
+.jar-calf-reading__body .cm-editor {
+  flex: 1;
+  min-height: 0;
+}
+
+.jar-calf-reading__body .cm-scroller {
+  flex: 1;
+  min-height: 0;
+}
+
+.jar-calf-reading__body .cm-editor * {
+  font-family: var(--editor-mono, var(--mono));
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+}
+
+/* Inset as the REPL is, and a long line wraps under its own text, one step in, so it reads as
+   one line and not as the line below it (--calf-hang is the line's indentation). */
+.jar-calf-reading .cm-content.jar-calf-reading__content {
+  padding: var(--pad-block) 0;
+  background-image: none;
+}
+
+.jar-calf-reading .cm-content .cm-line {
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  padding-left: calc(var(--pad-editor-x) + var(--calf-hang, 0ch) + 4ch);
+  padding-right: var(--pad-editor-x);
+  text-indent: calc(-1 * (var(--calf-hang, 0ch) + 4ch));
+}
+
+/* What the Calf line under the caret made, and the line under the pointer: a soft tint, the
+   others left as they are. The same tint marks the pointer's Calf lines in the editor. */
+.jar-calf-reading .cm-line.jar-calf-reading__linked,
+.jar-calf-reading .cm-line.jar-calf-reading__hover,
+.jar-editor--calf .cm-line.jar-calf-linked {
+  background-color: var(--calf-linked-wash);
+}
+
+.jar-calf-reading .cm-line.jar-calf-reading__linked.jar-calf-reading__hover {
+  background-color: color-mix(in srgb, var(--calf-linked-wash), var(--accent-mid) 6%);
+}
+
+.jar-calf-reading .cm-content {
+  caret-color: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .jar-calf-reading.is-pointing:not(.is-stale) .jar-calf-reading__content {
+    cursor: pointer;
+  }
+}
+
+/* Stale: the last Beluga that elaborated, set back, so it does not read as the file's. */
+.jar-calf-reading.is-stale .cm-content {
+  opacity: 0.55;
+  transition: opacity 160ms var(--ease-out, ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jar-calf-reading.is-stale .cm-content {
+    transition: none;
+  }
+}

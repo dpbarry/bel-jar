@@ -1186,8 +1186,8 @@ link (it makes the link and copies it), which becomes the link itself, the addre
 the id in mono, the id giving way first when room is short), Open, and Copy (a check and Copied for
 a moment: no toast). Under a rule, the version links as rows: the version's time, its address, and
 two icon buttons. With version links and none to the project the title is "No link to the project
-yet", since "Only you" would not be true. The glyphs are Lucide's. Every state is on the kit page
-(`dev/kit.html`, Sharing). Offered wherever a server keeps links
+yet", since "Only you" would not be true. The glyphs are Lucide's. Offered
+wherever a server keeps links
 (`Account.available()`); signed out it says sign in. The reading page and the privacy page are
 plain cuts both ways (`page-transition-core.mjs`: a transition to a document that does not opt
 in was aborted with an error). ⛔ A page served at `/s/ID` is on the Worker, so Routes gives it the
@@ -1305,7 +1305,7 @@ stays when they leave; how to remove someone or leave.
 stranger sees nothing, texts land in the owner's pool, only the owner manages people, a waiting
 handle becomes a member, the invite link, the hand-over, deletion takes the people with it); the
 engine's collaborator scenarios (`tests/test-sync-engine.mjs`); the simulator, one run in four of
-two accounts on shared projects, converging on every seed; the kit (`npm run probe:kit`); and the
+two accounts on shared projects, converging on every seed; and the
 two-browser probe, `node scripts/probes/probe-collab.mjs` (an invitation before sign-up, an edit
 each way, Leave, the invite link signed in and signed out, a removal).
 

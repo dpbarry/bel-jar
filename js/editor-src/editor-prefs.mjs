@@ -176,6 +176,37 @@ export function buildPasteReindentListener() {
 
 export function buildToggleableExtensions(prefs, deps) {
   const { semanticEngine } = deps;
+  const exts = buildEditingToggleables(prefs);
+
+  exts.push(...belugaHighlightExtensions({
+    syntaxHighlight: prefs.syntaxHighlight,
+    semanticHighlight: prefs.semanticHighlight,
+    parseHighlight: prefs.parseHighlight,
+  }));
+
+  exts.push(...navigationGestures());
+  if (prefs.occurrenceHighlight) exts.push(...occurrenceHighlight());
+
+  exts.push(defLinkDecoration());
+
+  if (prefs.stickyDeclHeader) exts.push(stickyDeclHeader());
+
+  if (prefs.holeGutter && semanticEngine) {
+    exts.push(holeGutterHighlight(semanticEngine));
+    exts.push(holeGutterInteraction(semanticEngine));
+  }
+
+  if (prefs.reindentPaste) exts.push(buildPasteReindentListener());
+
+  return exts;
+}
+
+/**
+ * The settings every editor has, whatever its language: indentation width, line numbers, the
+ * active line, brackets, folding, selection matches, wrapping, whitespace. The Beluga editor
+ * adds its own after these (above); the Calf editor uses these alone (calf/editor-plan.md E5).
+ */
+export function buildEditingToggleables(prefs) {
   const exts = [];
 
   const tab = prefs.tabSize === 4 ? 4 : 2;
@@ -206,26 +237,6 @@ export function buildToggleableExtensions(prefs, deps) {
   if (prefs.whitespace === 'all') exts.push(highlightWhitespace());
   else if (prefs.whitespace === 'trailing') exts.push(highlightTrailingWhitespace());
   else if (prefs.whitespace === 'selection') exts.push(highlightWhitespaceInSelection());
-
-  exts.push(...belugaHighlightExtensions({
-    syntaxHighlight: prefs.syntaxHighlight,
-    semanticHighlight: prefs.semanticHighlight,
-    parseHighlight: prefs.parseHighlight,
-  }));
-
-  exts.push(...navigationGestures());
-  if (prefs.occurrenceHighlight) exts.push(...occurrenceHighlight());
-
-  exts.push(defLinkDecoration());
-
-  if (prefs.stickyDeclHeader) exts.push(stickyDeclHeader());
-
-  if (prefs.holeGutter && semanticEngine) {
-    exts.push(holeGutterHighlight(semanticEngine));
-    exts.push(holeGutterInteraction(semanticEngine));
-  }
-
-  if (prefs.reindentPaste) exts.push(buildPasteReindentListener());
 
   return exts;
 }

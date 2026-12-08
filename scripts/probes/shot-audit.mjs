@@ -1,7 +1,7 @@
-// The component audit's instrument (plan v6 phase 02, u1; docs/UI.md §7): every
-// kit section, and the editor's own surfaces the kit does not hold yet (the strip,
-// explorer rows, side panels, a floating window, the palette, Settings, the
-// notifications), shot in both themes.
+// The component audit's instrument (plan v6 phase 02, u1; docs/UI.md §7): the
+// editor's own surfaces (the strip, explorer rows, side panels, a floating window,
+// the palette, Settings, the notifications), shot in both themes. It shot the kit
+// page too, until the kit was removed (2 December 2026).
 //   node scripts/probes/shot-audit.mjs   →  scripts/.shots/audit/*.png
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,24 +10,6 @@ import { openProbe } from '../probe-harness.mjs';
 const out = path.join(process.cwd(), 'scripts', '.shots', 'audit');
 fs.mkdirSync(out, { recursive: true });
 const shot = (name) => path.join(out, name + '.png');
-
-// ── the kit, section by section ──────────────────────────────────────────────
-{
-  const { page, finish, wait } = await openProbe({ port: 8874, page: 'dev/kit.html', scale: 2, settle: 400, waitFor: () => window.KitReady === true });
-  let crash = null;
-  try {
-    for (const theme of ['dark', 'light']) {
-      await page.evaluate((t) => window.Kit.setTheme(t), theme);
-      await wait(400);
-      const sections = await page.$$('.kit-section');
-      for (let i = 0; i < sections.length; i += 1) {
-        const title = await sections[i].evaluate((s) => (s.querySelector('h2') || {}).textContent || 'section');
-        await sections[i].screenshot({ path: shot(`kit-${i}-${title.toLowerCase().replace(/\W+/g, '-')}-${theme}`) });
-      }
-    }
-  } catch (e) { crash = e; }
-  await finish('shot-audit (kit)', crash);
-}
 
 // ── the editor's surfaces ───────────────────────────────────────────────────
 {

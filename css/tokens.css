@@ -525,6 +525,12 @@
   --ide-error-gutter: light-dark(hsla(0, 72%, 46%, 0.22), hsla(0, 75%, 60%, 0.26));
   --ide-error-gutter-fg: light-dark(hsl(0, 68%, 42%), hsl(0, 75%, 60%));
   --ide-error-row-wash: light-dark(hsla(0, 72%, 46%, 0.09), hsla(0, 75%, 60%, 0.11));
+  /* A .calf file's Beluga reading: the lines the Calf line under the caret made (css/calf.css). */
+  --calf-linked-wash: light-dark(rgba(37, 99, 235, 0.08), rgba(96, 165, 250, 0.10));
+  /* The reading is a view, not a text: its surface a step above the REPL's (--repl-bg), cooler,
+     with a faint lit edge where it meets the editor. */
+  --calf-reading-bg: light-dark(hsl(220, 40%, 99.6%), hsl(224, 18%, 8.2%));
+  --calf-reading-edge: light-dark(hsla(220, 40%, 60%, 0.10), hsla(218, 50%, 80%, 0.06));
   --ide-warn-gutter: light-dark(hsla(38, 88%, 42%, 0.22), hsla(38, 90%, 56%, 0.26));
   --ide-warn-gutter-fg: light-dark(hsl(38, 84%, 38%), hsl(38, 90%, 56%));
 

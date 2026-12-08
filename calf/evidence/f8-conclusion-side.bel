@@ -1,0 +1,20 @@
+--coverage
+% A rule whose CONCLUSION applies a metavariable to a non-variable (red … (E V)), left out:
+% coverage notices. The gap needs the substitution in a premise.
+
+LF exp : type =
+| z : exp
+| lam : (exp -> exp) -> exp
+| app : exp -> exp -> exp;
+
+LF red : exp -> exp -> type =
+| r-beta : red (app (lam (\x. E x)) V) (E V)
+| r-z : red z z;
+
+LF isz : exp -> type =
+| is-z : isz z;
+
+rec all-z : {M : [ |- exp]} {N : [ |- exp]} [ |- red M N] -> [ |- isz N] =
+/ total d (all-z m n d) /
+mlam M => mlam N => fn d => case d of
+| [ |- r-z] => [ |- is-z];

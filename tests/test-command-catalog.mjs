@@ -64,7 +64,7 @@ for (const cmd of all) {
 // the order BelJar has always shown; changing it is a UI change, not a refactor.
 
 const EXPECTED_PALETTE_ORDER = [
-  'project.new', 'file.new', 'file.upload', 'file.upload-folder', 'file.import-folder', 'file.download', 'project.download', 'project.history', 'project.share', 'project.publish',
+  'project.new', 'file.new', 'file.upload', 'file.upload-folder', 'file.import-folder', 'file.download', 'calf.download-beluga', 'project.download', 'project.history', 'project.share', 'project.publish',
   'tab.next', 'tab.prev', 'tab.close', 'tab.close-others', 'tab.close-right',
   'file.save', 'suite.add-file', 'suite.remove-file',
   'edit.undo', 'edit.redo', 'edit.cut', 'edit.copy', 'edit.paste',
@@ -84,7 +84,7 @@ const EXPECTED_PALETTE_ORDER = [
   'harpoon.next-goal', 'harpoon.prev-goal', 'harpoon.undo-move', 'harpoon.redo-move',
   'harpoon.orca-start', 'harpoon.orca-pause', 'harpoon.orca-absorb',
   'run.default', 'run.file', 'run.here', 'run.module', 'run.project', 'run.stop', 'run.clear-output',
-  'view.theme', 'view.explorer', 'view.reveal-file', 'view.library', 'view.harpoon', 'view.edit-history', 'view.settings',
+  'view.theme', 'view.explorer', 'view.reveal-file', 'view.library', 'view.harpoon', 'view.edit-history', 'calf.toggle-checks', 'view.settings',
   'fold.all', 'fold.unfold-all',
   // Settings — generated from `js/commands/command-settings.mjs`, in table order.
   'set.word-wrap', 'set.line-numbers', 'set.line-number-style', 'set.fold-gutter', 'set.active-line',

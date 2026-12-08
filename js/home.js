@@ -12599,6 +12599,9 @@
   function isElfPath(name) {
     return String(name || "").toLowerCase().endsWith(".elf");
   }
+  function isCalfPath(name) {
+    return String(name || "").toLowerCase().endsWith(".calf");
+  }
   function isBelPath(name) {
     const low = String(name || "").toLowerCase();
     if (isCfgPath(name) || isElfPath(name)) return false;
@@ -13422,6 +13425,7 @@
     isCfgPath,
     isElfPath,
     isBelPath,
+    isCalfPath,
     isSignaturePath,
     isProjectSourcePath,
     isCfgEntryToken,
@@ -13474,10 +13478,12 @@
     const belEntries = [];
     const elfEntries = [];
     const cfgEntries = [];
+    const calfEntries = [];
     for (const entry of rawEntries) {
       if (ProjectSource2.isCfgPath(entry.name)) cfgEntries.push(entry);
       else if (ProjectSource2.isElfPath(entry.name)) elfEntries.push(entry);
       else if (ProjectSource2.isBelPath(entry.name)) belEntries.push(entry);
+      else if (ProjectSource2.isCalfPath(entry.name)) calfEntries.push(entry);
     }
     const belPaths = belEntries.map((e) => e.name);
     const sigPaths = belPaths.concat(elfEntries.map((e) => e.name));
@@ -13492,12 +13498,14 @@
     const orderedSig = typeof ProjectSource2.orderSignaturePaths === "function" ? ProjectSource2.orderSignaturePaths(sigPaths, cfgByDir) : sigPaths.slice().sort();
     const projectEntries = orderedSig.map((p) => byPath.get(p)).filter(Boolean);
     for (const cfg of cfgEntries) projectEntries.push(cfg);
-    return { projectEntries, belCount: belPaths.length, sigCount: sigPaths.length };
+    calfEntries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    for (const calf of calfEntries) projectEntries.push(calf);
+    return { projectEntries, belCount: belPaths.length, sigCount: sigPaths.length, calfCount: calfEntries.length };
   }
   async function projectEntriesFromPickerFiles(all, opts) {
     const rawEntries = [];
     for (const file of all) {
-      if (!ProjectSource2.isProjectSourcePath(file.name)) continue;
+      if (!ProjectSource2.isProjectSourcePath(file.name) && !ProjectSource2.isCalfPath(file.name)) continue;
       rawEntries.push({ name: relPathFromPickerFile(file, opts), text: await file.text() });
     }
     return projectEntriesFromRawEntries(rawEntries);
@@ -13509,16 +13517,17 @@
     return ProjectSource2.inferActiveCfgByDir(tmpFiles, tmpText);
   }
   async function folderAsProject(all) {
-    const { projectEntries, belCount } = await projectEntriesFromPickerFiles(all, { stripRoot: true });
-    if (!belCount) return null;
+    const { projectEntries, belCount, calfCount } = await projectEntriesFromPickerFiles(all, { stripRoot: true });
+    if (!belCount && !calfCount) return null;
     const first = all[0];
     const name = first && first.webkitRelativePath ? first.webkitRelativePath.split("/")[0] : "Imported";
     const bel = projectEntries.filter((e) => ProjectSource2.isBelPath(e.name));
+    const calf = projectEntries.filter((e) => ProjectSource2.isCalfPath(e.name));
     return {
       name,
       entries: projectEntries,
       activeCfgByDir: activeCfgByDirFor(projectEntries),
-      firstBel: bel.length ? bel[0].name : null
+      firstBel: bel.length ? bel[0].name : calf.length ? calf[0].name : null
     };
   }
   function createImportedProject(plan) {
@@ -13944,6 +13953,9 @@
     { id: "file.upload-folder", title: "Upload Folder", section: "File", scope: "global", palette: true },
     { id: "file.import-folder", title: "Import Folder as New Project", section: "File", scope: "global", palette: true },
     { id: "file.download", title: "Download Current File", section: "File", scope: "global", palette: true },
+    // A .calf file's Beluga, as its reading shows it, as a .bel file (calf/editor-plan.md E2): the
+    // Download in the reading's header, offered while a .calf file has elaborated.
+    { id: "calf.download-beluga", title: "Download Beluga", section: "File", scope: "global", palette: true, keybindable: true },
     // The whole project as a zip: how work outlives a browser that clears its storage.
     { id: "project.download", title: "Download Project", section: "File", scope: "global", palette: true },
     // Every version the cloud keeps, and Restore (js/ui/version-history.mjs): signed in only.
@@ -14548,6 +14560,9 @@
     // The `⟲` widget in the status strip is the same panel; a surface you can only
     // reach by clicking is one the palette and the `:` line cannot offer.
     { id: "view.edit-history", title: "Toggle Edit History", section: "View", scope: "global", palette: true, keybindable: true, ex: ["undolist"] },
+    // The checks Calf adds, in a .calf file's Beluga reading: hidden first, shown on request
+    // (calf/contract.md D15). The button in the reading's header, offered while it has elaborated.
+    { id: "calf.toggle-checks", title: "Toggle Calf's Checks", section: "View", scope: "global", palette: true, keybindable: true },
     { id: "view.settings", title: "Open Settings\u2026", section: "View", scope: "global", palette: true, keybindable: true },
     { id: "fold.all", title: "Fold All", section: "View", scope: "editor", palette: true, keybindable: true },
     { id: "fold.unfold-all", title: "Unfold All", section: "View", scope: "editor", palette: true, keybindable: true },
@@ -18352,7 +18367,7 @@
         if (!all.length) return;
         const plan = await folderAsProject(all);
         if (!plan) {
-          toast3("No .bel files in that folder.", "warn");
+          toast3("No .bel or .calf files in that folder.", "warn");
           return;
         }
         const pid = createImportedProject(plan);

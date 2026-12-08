@@ -29,7 +29,7 @@
     "diff:runtime": "node scripts/runtime-bench/differential.mjs",
     "bench:runtime": "node scripts/runtime-bench/node-bench.mjs",
     "bench:runtime:chrome": "node scripts/runtime-bench/chrome-bench.mjs",
-    "probe": "npm run probe:app && npm run probe:undo && npm run probe:keymap && npm run probe:harpoon && npm run probe:holes && npm run probe:manuscript && npm run probe:migration && npm run probe:notices && npm run probe:cases && npm run probe:builds && npm run probe:library",
+    "probe": "npm run probe:app && npm run probe:undo && npm run probe:keymap && npm run probe:harpoon && npm run probe:holes && npm run probe:manuscript && npm run probe:migration && npm run probe:notices && npm run probe:cases && npm run probe:builds && npm run probe:library && npm run probe:calf",
     "probe:app": "node scripts/probe.mjs",
     "probe:manuscript": "node scripts/probe-manuscript.mjs",
     "probe:undo": "node scripts/probe-undo.mjs",
@@ -41,7 +41,7 @@
     "probe:cases": "node scripts/probe-case-fill.mjs",
     "probe:builds": "node scripts/probe-builds.mjs",
     "probe:library": "node scripts/probe-library.mjs",
-    "probe:kit": "node scripts/probe-kit.mjs",
+    "probe:calf": "node scripts/probe-calf.mjs",
     "probe:live": "node scripts/probe-live.mjs"
   },
   "dependencies": {

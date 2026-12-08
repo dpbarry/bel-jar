@@ -1,0 +1,36 @@
+--coverage
+
+LF exp : type =
+| z : exp
+| suc : exp -> exp
+| lambda : (exp -> exp) -> exp
+| app : exp -> exp -> exp
+| let! : exp -> (exp -> exp) -> exp;
+
+LF value : exp -> type =
+| val-z : value z
+| val-s : value E1 -> value (suc E1)
+| val-lam : value (lambda (\x. E1 x));
+
+LF eval : exp -> exp -> type =
+| ev-z : eval z z
+| ev-s : eval E1 E2 -> eval (suc E1) (suc E2)
+| ev-lam : eval (lambda (\x. E1 x)) (lambda (\x. E1 x))
+| ev-app : eval E1 (lambda (\x. E x)) -> eval E2 E2' -> eval (E E2') E1' -> eval (app E1 E2) E1'
+| ev-let : eval (E2 E1) V -> eval E1 V1 -> eval (let! E1 (\x. E2 x)) V;
+
+rec val-sound : {E : [ |- exp]} {E' : [ |- exp]} {D : [ |- eval E E']} [ |- value E'] =
+/ total d (val-sound e e' d) /
+mlam E => mlam E' => mlam D =>
+case [ |- D] of
+| [ |- ev-z] =>
+  [ |- val-z]
+| [ |- ev-s I] =>
+  let [ |- H] = val-sound [ |- _] [ |- _] [ |- I] in
+  [ |- val-s H]
+| [ |- ev-lam] =>
+  [ |- val-lam]
+| [ |- ev-app D1 D2 D3] =>
+  val-sound [ |- _] [ |- _] [ |- D3]
+| [ |- ev-let I H] =>
+  val-sound [ |- _] [ |- _] [ |- I];

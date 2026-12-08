@@ -601,6 +601,8 @@ import { wireMenuTrigger } from '../ui/menu-trigger.mjs';
         {
           label: 'Dependency graph…',
           shortcut: chordFor('tools.graph'),
+          // Not for an editor that has none (a .calf file's: calf/editor-plan.md E5).
+          disabled: !!getEditor()?.lacks?.has?.('tools.graph'),
           onSelect: () => window.CurrentEditor?.openDependencyGraph(),
         },
       ];

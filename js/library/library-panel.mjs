@@ -207,9 +207,14 @@ function init(opts) {
     return activeSuites(files(), opts.activeCfgsForDir);
   }
 
+  /**
+   * The open editor, when Beluga from the Library can go into its file: a Beluga file, not a
+   * suite's .cfg or a .calf file, where Beluga's text means something else or nothing.
+   */
   function editor() {
     const ed = typeof opts.getEditor === 'function' ? opts.getEditor() : null;
-    return ed && activeFile() && typeof ed.insertTop === 'function' ? ed : null;
+    const f = activeFile();
+    return ed && f && isSource(f.name) && typeof ed.insertTop === 'function' ? ed : null;
   }
 
   /**

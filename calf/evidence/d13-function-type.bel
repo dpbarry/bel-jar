@@ -1,0 +1,25 @@
+--coverage
+
+LF exp : type =
+| z : exp
+| lambda : (exp -> exp) -> exp;
+
+LF value : exp -> type =
+| val-z : value z
+| val-lam : value (lambda (\x. E x));
+
+LF eval : exp -> exp -> type =
+| ev-z : eval z z
+| ev-lam : eval (lambda (\x. E x)) (lambda (\x. E x));
+
+% The same with the metavariable at function type, [ |- exp -> exp], applied as on the LF
+% level (E x): refused.
+rec lam-val : {E : [ |- exp -> exp]} {V : [ |- exp]} {D : [ |- eval (lambda \x. E x) V]} [ |- value V] =
+mlam E => mlam V => mlam D =>
+case [ |- D] of
+| {E1 : [ |- exp -> exp]} ([ |- ev-lam] : [ |- eval (lambda \x. E1 x) (lambda \x. E1 x)]) =>
+  [ |- val-lam];
+
+% citing it: the argument Beluga fills is written with its context
+rec cites : {E : [x:exp |- exp]} {D : [ |- eval (lambda \x. E[x]) (lambda \x. E[x])]} [ |- value (lambda \x. E[x])] =
+mlam E => mlam D => lam-val [x:exp |- _] [ |- _] [ |- D];

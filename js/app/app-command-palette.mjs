@@ -67,6 +67,12 @@ import { attachSharedCommands } from '../commands/shared-commands.mjs';
       // import. `when` doubles as the has-a-file gate, so they disappear from
       // the palette instead of failing silently when nothing is open.
       const currentEditor = () => window.CurrentEditor;
+      // An editor names the commands it cannot run (`lacks`: the .calf editor, calf/editor-plan.md
+      // E5), and they are not offered while it is open: not in the palette, the line or a chord.
+      const editorLacks = (id) => {
+        const e = currentEditor();
+        return !!(e && e.lacks && typeof e.lacks.has === 'function' && e.lacks.has(id));
+      };
       const onEditor = (id, fn, ready) => Commands.attach(id, {
         run: () => {
           const e = currentEditor();
@@ -76,7 +82,7 @@ import { attachSharedCommands } from '../commands/shared-commands.mjs';
         },
         when: () => {
           const e = currentEditor();
-          if (!e) return false;
+          if (!e || editorLacks(id)) return false;
           return ready ? !!ready(e) : true;
         },
       });
@@ -210,11 +216,11 @@ import { attachSharedCommands } from '../commands/shared-commands.mjs';
       on('edit.find', () => editorExec('openSearch'));
       on('edit.search-project', () => CommandPalette.open({ mode: 'search' }));
       on('edit.toggle-comment', () => editorExec('toggleComment'));
-      on('edit.format', () => editorExec('format'));
+      on('edit.format', () => editorExec('format'), () => !editorLacks('edit.format'));
       onEditor('edit.rename', (e) => e.rename());
       onEditor('edit.select-all', (e) => e.selectAll());
 
-      on('nav.symbol', () => CommandPalette.open({ mode: 'symbols' }));
+      on('nav.symbol', () => CommandPalette.open({ mode: 'symbols' }), () => !editorLacks('nav.symbol'));
       onEditor('nav.definition', (e) => e.goToDefinition());
       onEditor('nav.references', (e) => e.findReferences());
       onEditor('nav.enclosing-decl', (e) => {
@@ -333,26 +339,63 @@ import { attachSharedCommands } from '../commands/shared-commands.mjs';
       // and the palette row cannot open different windows. See `runCommandEntry`.
       on('tools.commands', () => CommandPalette.runCommandEntry());
       onEditor('edit.autocomplete', (e) => e.toggleAutocomplete() !== false);
-      on('tools.graph', () => window.CurrentEditor?.openDependencyGraph());
-      on('tools.inspector', () => window.dispatchEvent(new Event('beljar:open-inspector')));
+      on('tools.graph', () => window.CurrentEditor?.openDependencyGraph(), () => !editorLacks('tools.graph'));
+      on('tools.inspector', () => window.dispatchEvent(new Event('beljar:open-inspector')),
+        () => !editorLacks('tools.inspector'));
+
+      // A .calf file is checked as it is written (calf/editor-plan.md step 4); Run checks it now.
+      const activeFile = () => {
+        const id = getPersist() ? getPersist().getCurrentFileId() : Persist.getActiveFileId();
+        return (Persist.listFiles() || []).filter((f) => f.id === id)[0] || null;
+      };
+      const calfOpen = () => {
+        const file = activeFile();
+        return !!(file && ProjectSource.isCalfPath(file.name));
+      };
+      const checkCalfNow = () => {
+        const e = currentEditor();
+        return !!(e && typeof e.checkNow === 'function' && e.checkNow());
+      };
 
       // The Run button's resolution, shared so the status segment and the button
       // can never drift into meaning different things.
       const runDefault = () => {
-        const id = getPersist() ? getPersist().getCurrentFileId() : Persist.getActiveFileId();
-        const file = (Persist.listFiles() || []).filter((f) => f.id === id)[0] || null;
+        const file = activeFile();
         if (file && /\.cfg$/i.test(file.name)) { BelugaRun.runModuleCfg(file.name); return true; }
+        if (file && ProjectSource.isCalfPath(file.name)) return checkCalfNow();
         if (!file || !moduleNameFor(file.id)) { BelugaRun.runFile(); return true; }
         BelugaRun.runToHere();
         return true;
       };
       on('run.default', runDefault);
-      on('run.file', () => { if (BelugaRun.runFile) BelugaRun.runFile(); });
-      on('run.here', () => { if (BelugaRun.runToHere) BelugaRun.runToHere(); });
+      on('run.file', () => {
+        if (calfOpen()) return checkCalfNow();
+        if (BelugaRun.runFile) BelugaRun.runFile();
+      });
+      // To the caret: a .calf file is checked whole, so there is no "to here" to offer.
+      on('run.here', () => { if (BelugaRun.runToHere) BelugaRun.runToHere(); }, () => !calfOpen());
       on('run.module', () => { if (BelugaRun.runModule) BelugaRun.runModule(); }, () => !!moduleNameFor());
-      on('run.project', () => { if (BelugaRun.runProject) BelugaRun.runProject(); }, () => signatureFileCount() > 1);
+      // While a .calf file is open the output pane shows its Beluga, not the REPL: a run whose
+      // answer would land out of sight, and Clear Output, wait for a Beluga file.
+      on('run.project', () => { if (BelugaRun.runProject) BelugaRun.runProject(); }, () => signatureFileCount() > 1 && !calfOpen());
       on('run.stop', () => BelugaRun.stop(), () => !!(BelugaRun.isStoppable && BelugaRun.isStoppable()));
-      on('run.clear-output', () => { ReplOutput.clearOutput(); });
+      on('run.clear-output', () => { ReplOutput.clearOutput(); }, () => !calfOpen());
+      // A .calf file's Beluga as a .bel file: the download button in its reading's header, and the menus'.
+      on('calf.download-beluga', () => {
+        const e = currentEditor();
+        return !!(e && typeof e.downloadBeluga === 'function' && e.downloadBeluga());
+      }, () => {
+        const e = currentEditor();
+        return calfOpen() && !!(e && typeof e.hasBeluga === 'function' && e.hasBeluga());
+      });
+      // The checks Calf adds, shown or hidden in the reading: the other button in its header.
+      on('calf.toggle-checks', () => {
+        const e = currentEditor();
+        return !!(e && typeof e.toggleChecks === 'function' && e.toggleChecks());
+      }, () => {
+        const e = currentEditor();
+        return calfOpen() && !!(e && typeof e.hasReading === 'function' && e.hasReading());
+      });
 
       // ⛔ Flush first, then reload. `beforeunload` does fire on a
       // `location.reload()`, but relying on it here means the one command whose

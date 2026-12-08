@@ -1,0 +1,26 @@
+--coverage
+
+LF exp : type =
+| lam : (exp -> exp) -> exp
+| app : exp -> exp -> exp;
+
+% ev-app substitutes into a metavariable in a premise: eval (E V2) V, e[v2] eval v on paper
+LF eval : exp -> exp -> type =
+| ev-lam : eval (lam (\x. E x)) (lam (\x. E x))
+| ev-app : eval E1 (lam (\x. E x)) -> eval E2 V2 -> eval (E V2) V -> eval (app E1 E2) V;
+
+LF eq : exp -> exp -> type =
+| refl : eq E E;
+
+% the control: ev-app drawn as the rule states it, and then its case cannot be proved
+rec same : {E : [ |- exp]} {V : [ |- exp]} [ |- eval E V] -> [ |- eq E V] =
+/ total d (same e v d) /
+mlam E => mlam V => fn d => case d of
+| {E0 : [x:exp |- exp]} ([ |- ev-lam] : [ |- eval (lam \x. E0[x]) (lam \x. E0[x])]) => [ |- refl]
+| {E1 : [ |- exp]} {E : [x:exp |- exp]} {E2 : [ |- exp]} {V2 : [ |- exp]}
+  {D1 : [ |- eval E1 (lam \x. E[x])]} {D2 : [ |- eval E2 V2]} {V : [ |- exp]} {D3 : [ |- eval E[V2] V]}
+  ([ |- ev-app D1 D2 D3] : [ |- eval (app E1 E2) V]) => [ |- refl];
+
+% the witness, as in f8-narrow-false.bel
+rec witness : [ |- eq (app (lam \x. x) (lam \x. x)) (lam \x. x)] =
+same [ |- app (lam \x. x) (lam \x. x)] [ |- lam \x. x] [ |- ev-app ev-lam ev-lam ev-lam];

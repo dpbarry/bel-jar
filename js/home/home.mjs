@@ -309,7 +309,7 @@ function pickFolder() {
       if (!all.length) return;
       const plan = await folderAsProject(all);
       if (!plan) {
-        toast('No .bel files in that folder.', 'warn');
+        toast('No .bel or .calf files in that folder.', 'warn');
         return;
       }
       const pid = createImportedProject(plan);
@@ -898,9 +898,6 @@ function mount() {
 }
 
 export const Home = { mount, render, say };
-// Home's parts, for the kit page (dev/kit.html) to draw with the same code that
-// draws them here: a row, the empty line, the ways to start, the links, Search.
-export { rowNode, emptyRow, startNodes, linkNodes, findNodes };
 g.Home = Home;
 
 // Mounted as the script runs: it is the last thing in the document, so all it

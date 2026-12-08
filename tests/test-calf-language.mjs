@@ -60,6 +60,9 @@ expectKinds('  exp ::= z | suc exp | lambda x. exp[x]',
   'exp:typeDef ::=:defOp z:null |:defOp suc:null exp:null |:defOp lambda:null x:null .:punct exp:null [:punct x:null ]:punct');
 expectKinds('notation eval : exp eval exp', 'notation:keyword eval:typeDef ::punct exp:null eval:null exp:null');
 expectKinds('  variables x : exp', 'variables:keyword x:factDef ::punct exp:null');
+// every name the line declares, not only the one beside the ':' (it alone was, until 2026-12-08)
+expectKinds("  variables x y z': exp", "variables:keyword x:factDef y:factDef z':factDef ::punct exp:null");
+expectKinds('  variables x y : exp', 'variables:keyword x:factDef y:factDef ::punct exp:null');
 expectKinds('    N1 + (s N2) = (s N3) by theorem sum-s-rh on D1, D2.',
   'N1:meta +:op (:punct s:null N2:meta ):punct =:op (:punct s:null N3:meta ):punct by:keyword theorem:keyword sum-s-rh:theoremRef on:keyword D1:factRef ,:punct D2:factRef .:punct');
 expectKinds('proof by induction on D.', 'proof:keyword by:keyword induction:keyword on:keyword D:factRef .:punct');

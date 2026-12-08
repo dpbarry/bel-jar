@@ -6,7 +6,8 @@
 // What it colours, by position on the line, never by meaning: Calf's own words; comments; the
 // rule bar and the rule's name after it; a name after `theorem`, `lemma` or `notation`; a rule
 // or theorem cited after `by rule` / `by theorem`; a name before `:` (a fact, a hypothesis) and
-// the names after `on`; a category before `::=`; capitalised words (metavariables, D1).
+// the names after `on`; a category before `::=`; every name a `variables` line declares;
+// capitalised words (metavariables, D1).
 import { StreamLanguage, LanguageSupport, indentService, foldService, syntaxHighlighting } from '@codemirror/language';
 import { Prec } from '@codemirror/state';
 import { tags as t } from '@lezer/highlight';
@@ -37,7 +38,7 @@ export const CALF_TOKEN_TAGS = {
 };
 
 function startState() {
-  return { inBlock: false, next: null, prevWord: null, inOn: false };
+  return { inBlock: false, next: null, prevWord: null, inOn: false, inVars: false };
 }
 
 function blockComment(stream, state) {
@@ -56,6 +57,7 @@ function token(stream, state) {
     state.next = null;
     state.prevWord = null;
     state.inOn = false;
+    state.inVars = false;
   }
   if (stream.eatSpace()) return null;
   if (stream.match('%{')) {
@@ -79,6 +81,12 @@ function token(stream, state) {
     const prev = state.prevWord;
     state.prevWord = w;
     if (expected) return expected;
+    // `variables x y z : exp`: each name before the `:` is declared, not only the one beside it
+    if (state.inVars) return 'factDef';
+    if (w === 'variables' && prev === null) {
+      state.inVars = true;
+      return 'keyword';
+    }
     if (WORDS.has(w)) {
       if (w === 'theorem' || w === 'lemma') state.next = prev === 'by' ? 'theoremRef' : 'theoremDef';
       else if (w === 'notation') state.next = 'typeDef';
@@ -97,6 +105,7 @@ function token(stream, state) {
     state.inOn = false;
     return 'punct';
   }
+  if (ch === ':') state.inVars = false;
   if ('()[],:'.includes(ch)) return 'punct';
   if (ch === '|') return 'defOp';
   return 'op';
